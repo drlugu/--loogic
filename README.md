@@ -47,6 +47,12 @@ cd --loogic
 
 Windows 用 `gradlew.bat`。首次构建会下载 Gradle 与依赖，约 300 MB。
 
+> 本机已把 JDK 17 与 Android SDK 装在 `.toolchain/`（不入库），可用 `tools\gradle.cmd` 一键构建，
+> 它会把 `JAVA_HOME` / `ANDROID_HOME` / `GRADLE_USER_HOME` 接到工作区再调用 wrapper。
+
+> **网络**：`gradle/wrapper/gradle-wrapper.properties` 默认指向腾讯云镜像，
+> 因为直连 `services.gradle.org` 在国内常超时。海外网络可改回官方源，文件里有注释说明。
+
 真机安装后请按 [docs/m1-消息接入.md](docs/m1-消息接入.md) 的六步验证走一遍，并填写实测表。
 
 ## 三个必须记住的设计决定

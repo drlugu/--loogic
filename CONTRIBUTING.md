@@ -37,6 +37,7 @@ feat(core): 群聊汇总通知按 FLAG_GROUP_SUMMARY 丢弃
 - 不做"顺手重构别人模块"的提交；要改先提 issue。
 - 日志里**不打印消息正文**（隐私）。
 - 新增丢弃原因必须同步 `RejectReason` 与 `docs/m1-消息接入.md` 的规则表。
+- `.cmd` 文件只能用 ASCII：中文 Windows 的 cmd 按 OEM 代码页读取，非 ASCII 注释会导致脚本解析失败。
 
 ## AI 辅助编程留痕
 
