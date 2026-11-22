@@ -18,6 +18,8 @@ captures/
 _tmp/
 _ref/
 *.hprof
+# 评测报告是生成物，由 CI 作为 artifact 上传
+reports/
 
 # ---- 敏感内容：导师往来邮件含手机号与邮箱，不入公开仓库 ----
 邮件-*.txt

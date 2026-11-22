@@ -10,6 +10,8 @@ kotlin {
 
 application {
     mainClass.set("cn.edu.csu.loogic.eval.MainKt")
+    // 输出统一 UTF-8，避免中文在 Windows 控制台/CI 日志里变乱码
+    applicationDefaultJvmArgs = listOf("-Dfile.encoding=UTF-8")
 }
 
 dependencies {
@@ -22,4 +24,9 @@ tasks.withType<Test>().configureEach {
     testLogging {
         events("passed", "skipped", "failed")
     }
+}
+
+// 让 --labels/--predictions 支持仓库根目录的相对路径（与 CI 中的命令一致）
+tasks.named<JavaExec>("run") {
+    workingDir = rootProject.projectDir
 }

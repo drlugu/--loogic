@@ -45,6 +45,10 @@ jobs:
         run: |
           ./gradlew :tools:evaluator:run --args="--labels datasets/labeling/sample-labels.jsonl --predictions datasets/labeling/sample-predictions.jsonl --out reports/eval-sample.md --min-f1 0.7"
 
+      - name: 时间解析评测（合成语料）
+        run: |
+          ./gradlew :tools:timebench:run --args="--corpus datasets/time/corpus.jsonl --out reports/time-bench.md"
+
       - name: 构建 Debug APK
         run: ./gradlew assembleDebug --stacktrace
 
