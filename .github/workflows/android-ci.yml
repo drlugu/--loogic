@@ -41,6 +41,10 @@ jobs:
       - name: 静态检查
         run: ./gradlew lintDebug --stacktrace
 
+      - name: 评测工具自检
+        run: |
+          ./gradlew :tools:evaluator:run --args="--labels datasets/labeling/sample-labels.jsonl --predictions datasets/labeling/sample-predictions.jsonl --out reports/eval-sample.md --min-f1 0.7"
+
       - name: 构建 Debug APK
         run: ./gradlew assembleDebug --stacktrace
 

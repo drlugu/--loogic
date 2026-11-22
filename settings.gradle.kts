@@ -19,3 +19,4 @@ rootProject.name = "loogic"
 include(":app")
 include(":core")
 include(":ingest")
+include(":tools:evaluator")

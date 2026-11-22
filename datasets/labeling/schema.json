@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "应诺标注样本",
+  "description": "一行一个 JSON 对象（JSONL）。字段与 M2 抽取输出同名，便于逐字段对比。",
+  "type": "object",
+  "required": ["id", "text", "isCommitment"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "与 RawMessage.id 对应；预测文件按此字段对齐"
+    },
+    "text": {
+      "type": "string",
+      "description": "消息原文，不做任何改写"
+    },
+    "source": {
+      "type": "string",
+      "description": "来源应用包名或简称，用于分通道统计",
+      "default": "unknown"
+    },
+    "isCommitment": {
+      "type": "boolean",
+      "description": "是否包含承诺/约定事项（判定口径见 docs/标注与评测.md）"
+    },
+    "direction": {
+      "type": ["string", "null"],
+      "enum": ["I_PROMISED", "THEY_PROMISED", null],
+      "description": "I_PROMISED：我答应别人；THEY_PROMISED：别人答应我"
+    },
+    "what": {
+      "type": ["string", "null"],
+      "description": "事项，动宾短语，例如「发报告」"
+    },
+    "timeRaw": {
+      "type": ["string", "null"],
+      "description": "原文里的时间表达，例如「周五前」「下周三下午三点」"
+    },
+    "timeStart": {
+      "type": ["string", "null"],
+      "description": "归一化后的开始时间，ISO 本地时间，例如 2026-11-27T23:59；只写日期时按当天 23:59 解析"
+    },
+    "timeEnd": {
+      "type": ["string", "null"],
+      "description": "归一化后的结束时间；瞬时截止点可与 timeStart 相同"
+    },
+    "needsConfirm": {
+      "type": "boolean",
+      "description": "标注员认为这句需要用户确认（模糊、指代不明）",
+      "default": false
+    },
+    "note": {
+      "type": "string",
+      "description": "标注理由，尤其是「为什么不算承诺」",
+      "default": ""
+    },
+    "synthetic": {
+      "type": "boolean",
+      "description": "true 表示我们编的示例，不是真实采集样本",
+      "default": false
+    }
+  }
+}
