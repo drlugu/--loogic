@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    无障碍配置刻意收窄到最小：
+    - 只监听 typeNotificationStateChanged（通知状态变化），不监听界面内容变化；
+    - canRetrieveWindowContent=false，也就是读不到任何界面里的控件树。
+    这两条决定了它拿不到聊天界面里的其他内容，是隐私承诺，也是审核时最好解释的一点。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeNotificationStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/ingest_accessibility_description"
+    android:notificationTimeout="100" />

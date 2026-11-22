@@ -1,0 +1,32 @@
+# ---- Gradle / Kotlin ----
+.gradle/
+build/
+**/build/
+.kotlin/
+!gradle/wrapper/gradle-wrapper.jar
+local.properties
+
+# ---- IDE ----
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# ---- 本地工具链与中间产物（不入库）----
+.toolchain/
+_tmp/
+_ref/
+*.hprof
+
+# ---- 敏感内容：导师往来邮件含手机号与邮箱，不入公开仓库 ----
+邮件-*.txt
+
+# ---- 大赛材料与内部讨论：留在本地，不进代码仓库 ----
+附件1-8：第二十届全国大学生软件创新大赛/
+第二十届软件创新大赛-选题讨论纪要.docx
+
+# ---- 系统 ----
+.DS_Store
+Thumbs.db
+*.log

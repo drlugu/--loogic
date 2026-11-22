@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    聊天原文属于敏感个人数据：既不进云备份，也不随换机迁移。
+    用户要带走数据，走应用内的导出，而不是系统备份通道。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="loogic_ingest.db" />
+        <exclude domain="sharedpref" path="loogic_ingest_settings.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="loogic_ingest.db" />
+        <exclude domain="sharedpref" path="loogic_ingest_settings.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ingest_notification_listener_label">应诺 · 消息接入</string>
+    <string name="ingest_accessibility_label">应诺 · 通知补全</string>
+    <string name="ingest_accessibility_description">仅在一个应用无法通过通知读取正文时，读取通知标题与正文用于补全。不读取屏幕内容，不做任何联网上传，可随时关闭。</string>
+</resources>

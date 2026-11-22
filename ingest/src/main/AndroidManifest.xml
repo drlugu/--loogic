@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        采集子系统只做两件事：读通知、写入本地数据库。
+        不申请 INTERNET 权限 —— 这是刻意的：原文永不出设备，
+        这一点可以直接写进材料，也可以在答辩时当场演示（装完没有网络权限）。
+    -->
+
+    <application>
+        <service
+            android:name=".platform.CaptureNotificationListenerService"
+            android:exported="false"
+            android:label="@string/ingest_notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".platform.CaptureAccessibilityService"
+            android:exported="false"
+            android:label="@string/ingest_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+    </application>
+
+</manifest>

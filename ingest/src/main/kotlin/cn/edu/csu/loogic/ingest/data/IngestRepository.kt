@@ -1,0 +1,182 @@
+package cn.edu.csu.loogic.ingest.data
+
+import cn.edu.csu.loogic.core.ingest.IngestContext
+import cn.edu.csu.loogic.core.ingest.IngestPipeline
+import cn.edu.csu.loogic.core.ingest.IngestResult
+import cn.edu.csu.loogic.core.ingest.NotificationPayload
+import cn.edu.csu.loogic.core.ingest.RejectReason
+import cn.edu.csu.loogic.core.model.IngestChannel
+import cn.edu.csu.loogic.core.model.RawMessage
+import cn.edu.csu.loogic.core.store.RawMessageStore
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * 采集仓库：把"通知来了"这件事变成"库里多了一条 + 界面刷新"。
+ *
+ * 线程模型刻意简单：所有数据库与管线操作都在单线程 [executor] 上串行执行。
+ * 通知回调是并发来的，但采集是低频写操作，串行化让去重、计数、状态刷新都不需要加锁。
+ */
+class IngestRepository(
+    private val store: RawMessageStore,
+    private val settings: IngestSettings,
+    private val ownPackage: String,
+    private val pipeline: IngestPipeline = IngestPipeline(),
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val zoneId: ZoneId = ZoneId.systemDefault(),
+    private val executor: ExecutorService = newIngestExecutor(),
+) {
+
+    private val rejectCounts = ConcurrentHashMap<RejectReason, AtomicInteger>()
+
+    private val _state = MutableStateFlow(IngestState())
+    val state: StateFlow<IngestState> = _state.asStateFlow()
+
+    /** 通知服务/无障碍服务在回调里调用，永不阻塞调用线程。 */
+    fun ingest(payload: NotificationPayload) {
+        executor.execute {
+            try {
+                ingestBlocking(payload)
+            } catch (throwable: Throwable) {
+                publishError(throwable)
+            }
+        }
+    }
+
+    /** 用户主动交出的文本：分享与手动录入。不受来源白名单限制。 */
+    fun ingestUserProvided(
+        text: String,
+        channel: IngestChannel = IngestChannel.MANUAL,
+        conversationTitle: String = "手动录入",
+    ) {
+        executor.execute {
+            try {
+                val now = clock()
+                val result = pipeline.processUserProvided(
+                    text = text,
+                    channel = channel,
+                    context = IngestContext(
+                        captureEnabled = true,
+                        allowedPackages = settings.allowedPackages(),
+                        nowMillis = now,
+                        ownPackage = ownPackage,
+                    ),
+                    conversationTitle = conversationTitle,
+                )
+                result.rejections.forEach { rejection ->
+                    rejectCounts.computeIfAbsent(rejection.reason) { AtomicInteger() }.incrementAndGet()
+                }
+                if (result.accepted.isNotEmpty()) {
+                    store.insert(result.accepted)
+                }
+                publish(now, result)
+            } catch (throwable: Throwable) {
+                publishError(throwable)
+            }
+        }
+    }
+
+    /** 界面回到前台时刷新一次。 */
+    fun refresh() {        executor.execute {
+            try {
+                publish(clock(), null)
+            } catch (throwable: Throwable) {
+                publishError(throwable)
+            }
+        }
+    }
+
+    /** 按保留天数清理过期原文，并顺带完成一次刷新。 */
+    fun purgeExpired() {
+        executor.execute {
+            try {
+                store.purgeBefore(settings.retentionCutoffMillis(clock()))
+                publish(clock(), null)
+            } catch (throwable: Throwable) {
+                publishError(throwable)
+            }
+        }
+    }
+
+    /** 清空全部原文。 */
+    fun clearAll() {
+        executor.execute {
+            try {
+                store.clear()
+                rejectCounts.clear()
+                publish(clock(), null)
+            } catch (throwable: Throwable) {
+                publishError(throwable)
+            }
+        }
+    }
+
+    fun shutdown() {
+        executor.shutdown()
+    }
+
+    private fun ingestBlocking(payload: NotificationPayload) {
+        val now = clock()
+        val context = IngestContext(
+            captureEnabled = settings.isCaptureEnabled(),
+            allowedPackages = settings.allowedPackages(),
+            nowMillis = now,
+            ownPackage = ownPackage,
+        )
+
+        val result = pipeline.process(payload, context)
+
+        result.rejections.forEach { rejection ->
+            rejectCounts.computeIfAbsent(rejection.reason) { AtomicInteger() }.incrementAndGet()
+        }
+        if (result.accepted.isNotEmpty()) {
+            store.insert(result.accepted)
+        }
+
+        publish(now, result)
+    }
+
+    private fun publish(nowMillis: Long, last: IngestResult?) {
+        val recent = store.recent(RECENT_LIMIT)
+        val startOfDay = LocalDate.now(zoneId)
+            .atStartOfDay(zoneId)
+            .toInstant()
+            .toEpochMilli()
+
+        _state.value = IngestState(
+            recent = recent,
+            todayCount = store.countSince(startOfDay),
+            totalCount = store.countSince(0L),
+            rejectCounts = rejectCounts.mapValues { it.value.get() },
+            channelCounts = recent.groupingBy { it.channel }.eachCount(),
+            lastEventAtMillis = nowMillis,
+            lastRejection = last?.rejections?.lastOrNull(),
+            lastError = null,
+        )
+    }
+
+    private fun publishError(throwable: Throwable) {
+        _state.value = _state.value.copy(
+            lastError = throwable.message ?: throwable::class.java.simpleName,
+        )
+    }
+
+    /** 同步读取最近消息；只允许在后台线程调用（自检页的分享/导出用）。 */
+    fun recentBlocking(limit: Int = RECENT_LIMIT): List<RawMessage> = store.recent(limit)
+
+    companion object {
+        const val RECENT_LIMIT = 200
+
+        private fun newIngestExecutor(): ExecutorService =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "loogic-ingest").apply { isDaemon = true }
+            }
+    }
+}

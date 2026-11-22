@@ -1,0 +1,69 @@
+# 应诺 Loogic
+
+> 年轻人的待办不在待办软件里，而在聊天记录里。
+> 「应诺」在用户授权下，把聊天里说出口的**承诺**抽出来，变成能落地、能提醒、能对账的安排。
+
+本项目参加**第二十届全国大学生软件创新大赛**，赛题二「AI 融入日常」。
+
+---
+
+## 现在做到哪了
+
+| 板块 | 内容 | 状态 |
+|---|---|---|
+| **M7 工程底座** | 三模块分层、版本目录、CI、lint、ADR、提交规范 | ✅ 完成 |
+| **M1 消息接入** | 通知监听 / 无障碍补全 / 分享入口 / 手动录入 / 幂等去重 / 可信度分级 / SQLite 持久化 / 自检页 | ✅ 可编译、单测与 lint 全绿 |
+| **M1 真机验证** | 各机型的通知可读性实测 | ⏳ 待真机执行，表格见 [docs/m1-消息接入.md](docs/m1-消息接入.md) |
+| M2 承诺抽取 | 承诺判定、四要素抽取、时间归一化 | ⏳ 未开始 |
+| M3 对账与冲突 | 冲突检测、改约建议 | ⏳ 未开始 |
+| M4 落地与提醒 | 写入系统日历、提醒、状态机 | ⏳ 未开始 |
+| M5 交互 | 产品主流程、权限引导 | ⏳ 未开始（当前界面为自检页） |
+| M6 评测 | 200 条标注集、指标、埋点 | ⏳ 未开始 |
+
+## 模块结构
+
+```
+core/    纯 Kotlin（JVM），不依赖 Android
+         数据契约 + 采集管线 + 存储接口 + 单元测试
+ingest/  Android library
+         通知监听、无障碍、SQLite、设置、自检报告
+app/     Android application
+         自检页、分享入口、粘贴入口
+```
+
+依赖方向单向：`app → ingest → core`。`core` 里没有一个 Android 类，所以整条采集规则可以在电脑上跑单元测试，不需要真机、不需要模拟器。
+
+## 立即上手
+
+```bash
+# 环境：JDK 17（AGP 8.13 要求）
+git clone https://github.com/drlugu/--loogic.git
+cd --loogic
+
+./gradlew test            # 纯逻辑单测，秒级
+./gradlew lintDebug       # 静态检查
+./gradlew assembleDebug   # 产出 app/build/outputs/apk/debug/
+```
+
+Windows 用 `gradlew.bat`。首次构建会下载 Gradle 与依赖，约 300 MB。
+
+真机安装后请按 [docs/m1-消息接入.md](docs/m1-消息接入.md) 的六步验证走一遍，并填写实测表。
+
+## 三个必须记住的设计决定
+
+1. **不申请 INTERNET 权限**。聊天原文只落本地库，永不上传。这不是口号，是 `AndroidManifest.xml` 里没有那条权限。
+2. **判断只写在 `core` 里**。`IngestPipeline` 是纯函数式的：输入一条通知载荷 + 上下文，输出接受的消息与被拒绝的原因。Android 层只负责把系统对象翻译成载荷。
+3. **每条丢弃都要能解释**。`RejectReason` 的计数直接显示在自检页，用来发现「微信关闭了通知详情」这类致命问题。
+
+## 文档
+
+- [架构与数据流](docs/architecture.md)
+- [M1 消息接入规格与实测](docs/m1-消息接入.md)
+- [权限与隐私](docs/权限与隐私.md)
+- [架构决策记录](docs/adr/)
+- [路线图](docs/roadmap.md)
+- [贡献指南](CONTRIBUTING.md)
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">应诺</string>
+    <string name="app_tagline">把聊天里的承诺，变成能核对的安排</string>
+
+    <string name="share_capture_title">保存为待处理消息</string>
+    <string name="share_capture_hint">从其他应用分享过来的一段文字。保存后只存在本机，可随时清空。</string>
+    <string name="share_source_title">系统分享</string>
+
+    <string name="section_permissions">授权状态</string>
+    <string name="permission_notification">通知使用权</string>
+    <string name="permission_accessibility">无障碍补全</string>
+    <string name="permission_granted">已开启</string>
+    <string name="permission_denied">未开启</string>
+    <string name="action_grant">去开启</string>
+
+    <string name="section_capture">采集设置</string>
+    <string name="capture_switch">采集总开关</string>
+    <string name="a11y_switch">无障碍补全通道</string>
+    <string name="action_choose">选择</string>
+
+    <string name="section_messages">最近采集</string>
+    <string name="stats_placeholder">今日 0 条 · 合计 0 条 · 丢弃 0 条</string>
+    <string name="stats_summary">今日 %1$d 条 · 合计 %2$d 条 · 丢弃 %3$d 条</string>
+    <string name="empty_hint">还没有采集到消息。请确认通知使用权已开启、目标应用已在允许列表中，并且该应用开启了「通知显示消息详情」。</string>
+
+    <string name="action_refresh">刷新</string>
+    <string name="action_export">导出报告</string>
+    <string name="action_paste">粘贴一条</string>
+    <string name="action_clear">清空</string>
+
+    <string name="dialog_allowed_apps_title">选择要采集的应用</string>
+    <string name="dialog_paste_title">粘贴一条消息</string>
+    <string name="dialog_paste_hint">把聊天里的那句话粘进来，例如「周五前把报告发你」</string>
+    <string name="dialog_save">保存</string>
+    <string name="dialog_cancel">取消</string>
+    <string name="dialog_clear_title">清空全部原文？</string>
+    <string name="dialog_clear_message">将删除本地保存的全部原始消息，不可恢复。用于演示或交接前清理数据。</string>
+    <string name="dialog_clear_confirm">清空</string>
+
+    <string name="export_chooser_title">导出自检报告</string>
+    <string name="export_subject">应诺 · 采集自检报告</string>
+    <string name="toast_saved">已保存</string>
+    <string name="toast_nothing_to_save">内容为空或为占位文本，未保存</string>
+    <string name="toast_cleared">已清空</string>
+    <string name="toast_export_failed">没有可用的分享应用</string>
+    <string name="toast_no_settings_page">这台设备没有对应的设置页</string>
+
+    <string name="allowed_apps_none">未选择任何应用</string>
+    <string name="label_last_rejection">最近丢弃原因：%1$s</string>
+    <string name="label_error">最近异常：%1$s</string>
+    <string name="hint_placeholder_rejection">仅占位内容 —— 目标应用可能关闭了「通知显示消息详情」</string>
+
+    <string name="message_confidence">%1$s · %2$d%%</string>
+    <string name="message_unknown_sender">未知发送者</string>
+    <string name="message_incomplete">内容可能被系统裁剪</string>
+</resources>
