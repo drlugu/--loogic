@@ -153,4 +153,45 @@ class ConflictDetectorTest {
         )
         assertEquals("strong", conflicts.single().anchor.id)
     }
+
+    // ---- minOverlapMillis 的边界行为（T1-R2 修复）----
+
+    @Test
+    fun `默认阈值下 普通区间与瞬时点都会被报出`() {
+        val intervalPair = detector.detect(listOf(block("a", 0, 60), block("b", 55, 120)))
+        assertEquals(1, intervalPair.size)
+
+        val instant = TimeBlock("deadline", "截止", at(30), at(30))
+        val instantPair = detector.detect(listOf(block("meeting", 0, 60), instant))
+        assertEquals(1, instantPair.size)
+    }
+
+    @Test
+    fun `正数阈值会过滤普通区间的小重叠`() {
+        val strict = ConflictDetector(minOverlapMillis = 10 * 60_000L)
+
+        // 只重叠 5 分钟，低于 10 分钟阈值
+        val conflicts = strict.detect(listOf(block("a", 0, 60), block("b", 55, 120)))
+
+        assertTrue("小重叠应被阈值过滤", conflicts.isEmpty())
+    }
+
+    @Test
+    fun `瞬时点冲突不受正数阈值影响`() {
+        val strict = ConflictDetector(minOverlapMillis = 30 * 60_000L)
+        val instant = TimeBlock("deadline", "截止", at(30), at(30))
+
+        val conflicts = strict.detect(listOf(block("meeting", 0, 60), instant))
+
+        assertEquals("零时长冲突不能被 minOverlapMillis 吞掉", 1, conflicts.size)
+        assertEquals("deadline", conflicts.single().second.id)
+    }
+
+    @Test
+    fun `瞬时点的不冲突边界不因阈值修复而改变`() {
+        val strict = ConflictDetector(minOverlapMillis = 30 * 60_000L)
+        val atEnd = TimeBlock("deadline", "截止", at(60), at(60))
+
+        assertTrue(strict.detect(listOf(block("meeting", 0, 60), atEnd)).isEmpty())
+    }
 }

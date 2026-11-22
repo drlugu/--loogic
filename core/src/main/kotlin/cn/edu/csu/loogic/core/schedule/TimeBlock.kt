@@ -31,10 +31,32 @@ data class TimeBlock(
 
     val isInstant: Boolean get() = endMillis == startMillis
 
-    /** 左闭右开的重叠判定。 */
+    /**
+     * 区间占位判定（左闭右开）。
+     *
+     * **不用于冲突结论**。原因不是结论不同，而是它**没有"瞬时点"这个概念**：
+     * 零时长块在它眼里是空区间，能否得出正确结论取决于 `<` 与扫描线清理顺序的巧合。
+     * 当前边界结论与 [ConflictDetector] 一致（都由 `TimeBlockOverlapsTest` 的一致性矩阵钉住），
+     * 但这不构成"可以拿它做冲突判定"的理由 —— 冲突业务一律走 [ConflictDetector.detect]。
+     */
+    @Deprecated(
+        message = "仅作占位判定，不表达瞬时点语义；冲突判定请使用 ConflictDetector",
+        replaceWith = ReplaceWith("ConflictDetector().detect(listOf(this, other)).isNotEmpty()"),
+        level = DeprecationLevel.WARNING,
+    )
     fun overlaps(other: TimeBlock): Boolean =
         startMillis < other.endMillis && other.startMillis < endMillis
 
+    /**
+     * 与给定区间是否重叠（左闭右开）。
+     *
+     * 语义同 [overlaps]：只做占位判定，**不得用于冲突结论**。
+     */
+    @Deprecated(
+        message = "仅作占位判定，不表达瞬时点语义；冲突判定请使用 ConflictDetector",
+        replaceWith = ReplaceWith("ConflictDetector().detect(listOf(this, TimeBlock(\"probe\", \"probe\", start, end))).isNotEmpty()"),
+        level = DeprecationLevel.WARNING,
+    )
     fun overlaps(start: Long, end: Long): Boolean =
         startMillis < end && start < endMillis
 }

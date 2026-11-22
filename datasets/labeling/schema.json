@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "应诺标注样本",
-  "description": "一行一个 JSON 对象（JSONL）。字段与 M2 抽取输出同名，便于逐字段对比。",
+  "x-dataset-schema-version": 2,
+  "description": "一行一个 JSON 对象（JSONL）。版本 2 起方向使用 ME / OTHER / UNKNOWN；版本 1 的历史文件用 I_PROMISED / THEY_PROMISED，评测工具仍可读取。",
   "type": "object",
   "required": ["id", "text", "isCommitment"],
   "additionalProperties": false,
@@ -25,8 +26,8 @@
     },
     "direction": {
       "type": ["string", "null"],
-      "enum": ["I_PROMISED", "THEY_PROMISED", null],
-      "description": "I_PROMISED：我答应别人；THEY_PROMISED：别人答应我"
+      "enum": ["ME", "OTHER", "UNKNOWN", "I_PROMISED", "THEY_PROMISED", null],
+      "description": "版本 2 用 ME/OTHER/UNKNOWN；I_PROMISED/THEY_PROMISED 仅为兼容历史文件，新文件禁止使用"
     },
     "what": {
       "type": ["string", "null"],
@@ -58,6 +59,12 @@
       "type": "boolean",
       "description": "true 表示我们编的示例，不是真实采集样本",
       "default": false
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "enum": [1, 2],
+      "default": 1,
+      "description": "缺省按 1 读（历史文件）；新文件必须写 2"
     }
   }
 }

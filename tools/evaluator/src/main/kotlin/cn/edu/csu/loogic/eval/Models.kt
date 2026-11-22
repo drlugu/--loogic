@@ -32,6 +32,11 @@ data class LabeledMessage(
     val needsConfirm: Boolean = false,
     val note: String = "",
     val synthetic: Boolean = false,
+    /**
+     * 数据集版本。缺省为 1（历史文件，方向可能用 I_PROMISED / THEY_PROMISED）。
+     * 新文件应写 2，方向使用 ME / OTHER / UNKNOWN。
+     */
+    val schemaVersion: Int = DatasetSchema.LEGACY_VERSION,
 )
 
 /** 抽取层的输出。字段与 [LabeledMessage] 对应的部分同名。 */
@@ -45,4 +50,6 @@ data class Prediction(
     val timeStart: String? = null,
     val timeEnd: String? = null,
     val confidence: Double? = null,
+    /** 同标注：缺省 1，新预测文件应写 2 并使用标准方向词汇。 */
+    val schemaVersion: Int = DatasetSchema.LEGACY_VERSION,
 )

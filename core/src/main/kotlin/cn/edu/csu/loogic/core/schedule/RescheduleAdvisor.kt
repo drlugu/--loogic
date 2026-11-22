@@ -108,7 +108,7 @@ class RescheduleAdvisor(
 
             val endMillis = startMillis + durationMillis
             if (endMillis <= nowMillis) continue
-            if (occupied.any { it.overlaps(startMillis, endMillis) }) continue
+            if (occupied.any { it.occupies(startMillis, endMillis) }) continue
 
             val score = scoreOf(target, startMillis, zoneId)
             if (best == null || score < best.score) {
@@ -153,4 +153,13 @@ class RescheduleAdvisor(
         java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY -> true
         else -> false
     }
+
+    /**
+     * 候选时段是否被某段占用挡住（左闭右开）。
+     *
+     * 这里是**占位判定**，不是冲突结论：截止点（零时长）不占用任何时段，
+     * 因此不参与"这个空档能不能用"的判断。冲突结论一律由 [ConflictDetector] 给出。
+     */
+    private fun TimeBlock.occupies(start: Long, end: Long): Boolean =
+        startMillis < end && start < endMillis
 }

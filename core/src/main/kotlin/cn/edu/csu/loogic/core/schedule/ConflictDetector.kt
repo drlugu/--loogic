@@ -42,7 +42,12 @@ class ConflictDetector(
                 val overlapStart = maxOf(block.startMillis, other.startMillis)
                 val overlapEnd = minOf(block.endMillis, other.endMillis)
                 val overlap = (overlapEnd - overlapStart).coerceAtLeast(0L)
-                if (minOverlapMillis > 0L && overlap < minOverlapMillis) continue
+
+                // 瞬时点冲突的重叠长度恒为 0，不能被 minOverlapMillis 过滤 ——
+                // 否则"截止时间正好落在会议里"会被静默漏检（见 ADR 0004 第 7 节）。
+                // 普通区间仍按阈值过滤，行为不变。
+                val isInstantConflict = block.isInstant || other.isInstant
+                if (!isInstantConflict && minOverlapMillis > 0L && overlap < minOverlapMillis) continue
 
                 conflicts += Conflict(
                     first = other,

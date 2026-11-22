@@ -164,9 +164,14 @@ object Evaluator {
         appendLine("> 说明：本报告由 `tools/evaluator` 生成，口径见 docs/标注与评测.md。")
     }
 
+    /**
+     * 方向比对：先归一为标准词汇再比。
+     * 老标注（I_PROMISED/THEY_PROMISED）与新预测（ME/OTHER）可以混用；
+     * 认不出的写法一律判错，不做模糊匹配。
+     */
     private fun compareDirection(label: LabeledMessage, prediction: Prediction): Boolean {
-        val expected = label.direction?.trim()?.uppercase() ?: return false
-        val actual = prediction.direction?.trim()?.uppercase() ?: return false
+        val expected = DirectionVocabulary.canonical(label.direction) ?: return false
+        val actual = DirectionVocabulary.canonical(prediction.direction) ?: return false
         return expected == actual
     }
 

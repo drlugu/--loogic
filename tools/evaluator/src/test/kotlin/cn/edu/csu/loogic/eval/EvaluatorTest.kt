@@ -139,6 +139,29 @@ class EvaluatorTest {
     }
 
     @Test
+    fun `历史标注词汇与新预测词汇可以混用`() {
+        // 标注用旧词汇，预测用新词汇：应当判为一致
+        val labels = listOf(label("a", true, direction = "THEY_PROMISED", what = "发报告"))
+        val predictions = listOf(prediction("a", true, direction = "OTHER", what = "发报告"))
+
+        val report = Evaluator.evaluate(labels, predictions)
+
+        assertEquals(1, report.direction.correct)
+        assertEquals(1, report.direction.total)
+    }
+
+    @Test
+    fun `无法识别的方向词汇判错 而不是静默归一`() {
+        val labels = listOf(label("a", true, direction = "OTHER", what = "发报告"))
+        val predictions = listOf(prediction("a", true, direction = "对方", what = "发报告"))
+
+        val report = Evaluator.evaluate(labels, predictions)
+
+        assertEquals(0, report.direction.correct)
+        assertEquals(1, report.direction.total)
+    }
+
+    @Test
     fun `时间差一天判错`() {
         val labels = listOf(label("a", true, direction = "I_PROMISED", what = "交材料", start = "2026-11-23T09:00", end = "2026-11-23T12:00"))
         val predictions = listOf(prediction("a", true, direction = "I_PROMISED", what = "交材料", start = "2026-11-24T09:00", end = "2026-11-24T12:00"))
