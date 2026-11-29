@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>chat-bridge · 聊天 → 待办</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">⇄</div>
+      <div>
+        <h1>聊天 → 待办</h1>
+        <p>QQ / 微信 · 本地优先 · 先预览后写入</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <label class="demo-switch" title="不登录账号，用内置数据体验完整流程">
+        <input id="demoToggle" type="checkbox" checked>
+        <span class="demo-track"><span class="demo-thumb"></span></span>
+        <span class="demo-label">演示模式</span>
+      </label>
+      <button id="btnSettings" class="ghost">设置</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div class="col-left">
+      <section class="panel sources">
+        <div class="panel-head">
+          <div>
+            <h2>来源</h2>
+            <p class="sub">勾选要同步的会话；登录/扫码由你完成。</p>
+          </div>
+          <button id="btnRefresh" class="link">刷新状态</button>
+        </div>
+
+        <article class="source-card" id="card-qq">
+          <div class="source-head">
+            <div class="source-badge qq">QQ</div>
+            <div class="source-title">
+              <h3>QQ</h3>
+              <div class="status-line"><i class="dot" id="qqDot"></i><span id="qqStatusText">检测中…</span></div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="qqEnabled" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="source-meta" id="qqMeta"></div>
+          <div class="chat-list" id="qqChats"></div>
+          <div class="source-foot">
+            <button class="link" data-refresh="qq">刷新会话</button>
+            <span class="tiny" id="qqCount"></span>
+          </div>
+        </article>
+
+        <article class="source-card" id="card-wechat">
+          <div class="source-head">
+            <div class="source-badge wechat">微信</div>
+            <div class="source-title">
+              <h3>微信</h3>
+              <div class="status-line"><i class="dot" id="wechatDot"></i><span id="wechatStatusText">检测中…</span></div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="wechatEnabled" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="source-meta" id="wechatMeta"></div>
+          <div class="chat-list" id="wechatChats"></div>
+          <div class="source-foot">
+            <button class="link" data-refresh="wechat">刷新会话</button>
+            <span class="tiny" id="wechatCount"></span>
+          </div>
+        </article>
+
+        <div class="privacy">
+          <span class="lock">●</span>
+          只读取本地导出/缓存；不上传聊天内容，不保存账号密码。图片默认只读本机缓存，不联网补图。
+        </div>
+      </section>
+
+      <section class="panel calendar-panel">
+        <div class="panel-head">
+          <div>
+            <h2>即将到来</h2>
+            <p class="sub">写入日历后会出现在这里。</p>
+          </div>
+          <button id="btnRefreshCalendar" class="link">刷新</button>
+        </div>
+        <div id="calendarList" class="calendar-list"></div>
+      </section>
+    </div>
+
+    <section class="panel run-panel">
+      <div class="panel-head">
+        <div>
+          <h2>本次同步</h2>
+          <p class="sub">先抽成候选，确认后才写入日历。</p>
+        </div>
+        <span id="runPill" class="pill idle">待开始</span>
+      </div>
+
+      <div class="run-controls">
+        <label class="field">
+          <span>时间范围</span>
+          <select id="rangeSelect">
+            <option value="7">最近 7 天</option>
+            <option value="30">最近 30 天</option>
+            <option value="90">最近 90 天</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>抽取方式</span>
+          <select id="methodSelect">
+            <option value="auto">自动（本地 → API → 规则）</option>
+            <option value="local">本地模型（Ollama）</option>
+            <option value="online">API 模型（OpenAI 兼容）</option>
+            <option value="rules">规则（离线、快）</option>
+          </select>
+          <span id="extractStatus" class="tiny"></span>
+        </label>
+        <label class="check"><input id="mediaToggle" type="checkbox" checked> 读取本地图片</label>
+        <label class="check"><input id="cleanupToggle" type="checkbox" checked> 完成后清理原始导出</label>
+      </div>
+
+      <div class="run-row">
+        <button id="btnRun" class="primary big">一键同步</button>
+        <div id="runStats" class="run-stats"></div>
+      </div>
+
+      <div id="stages" class="stages"></div>
+      <div id="errors" class="errors" hidden></div>
+
+      <div class="candidates">
+        <div class="section-head">
+          <h3>候选待办</h3>
+          <span id="candMeta" class="tiny"></span>
+        </div>
+        <div id="candidateList" class="candidate-list">
+          <div class="empty">点上面的「一键同步」开始。演示模式下会立刻生成几条候选。</div>
+        </div>
+        <div class="commit-bar">
+          <div id="cleanupResult" class="tiny"></div>
+          <button id="btnCommit" class="primary" disabled>写入日历</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="settingsOverlay" class="settings-overlay" hidden>
+    <div class="settings-shell">
+      <header class="settings-top">
+        <div>
+          <h1>设置</h1>
+          <p>功能分块 · 改哪块点哪块</p>
+        </div>
+        <button id="btnCloseSettings" class="settings-close jellyable" type="button">关闭</button>
+      </header>
+
+      <div id="settingsHome" class="settings-home">
+        <button class="settings-tile jellyable" data-panel="source" type="button">
+          <span class="stico">🔌</span>
+          <span class="stt">来源与演示</span>
+          <span class="sth">演示模式、QQ 导出目录、微信源码目录</span>
+          <span class="sts" id="tileSourceStatus">—</span>
+        </button>
+        <button class="settings-tile jellyable" data-panel="local" type="button">
+          <span class="stico">🧠</span>
+          <span class="stt">本地模型</span>
+          <span class="sth">Ollama 地址与模型，离线、快</span>
+          <span class="sts" id="tileLocalStatus">—</span>
+        </button>
+        <button class="settings-tile jellyable" data-panel="online" type="button">
+          <span class="stico">☁️</span>
+          <span class="stt">在线 API</span>
+          <span class="sth">OpenAI 兼容 Base URL、模型、API Key</span>
+          <span class="sts" id="tileOnlineStatus">—</span>
+        </button>
+        <button class="settings-tile jellyable" data-panel="data" type="button">
+          <span class="stico">🧹</span>
+          <span class="stt">数据与清理</span>
+          <span class="sth">清理开关、联网补图、本地路径</span>
+          <span class="sts" id="tileDataStatus">—</span>
+        </button>
+      </div>
+
+      <section class="settings-panel" data-panel="source" hidden>
+        <button class="s-back jellyable" data-back type="button">← 设置</button>
+        <h2>来源与演示</h2>
+        <p class="s-hint">演示模式不登录、不读真实数据；关闭后才会按真实来源状态运行。</p>
+        <label class="check"><input id="settingsDemo" type="checkbox"> 使用内置演示数据（不需要账号）</label>
+        <label class="field wide">
+          <span>QQ 测试小号</span>
+          <input id="qqNumber" placeholder="例如 123456789">
+        </label>
+        <label class="field wide">
+          <span>nt_db 目录（留空自动探测）</span>
+          <input id="qqDbDir" placeholder="…\Tencent Files\<QQ号>\nt_qq\nt_db">
+        </label>
+        <label class="field wide">
+          <span>worker Python（3.11+）</span>
+          <input id="qqPython" placeholder="python（或解释器完整路径）">
+        </label>
+        <label class="field wide">
+          <span>QQ 导出目录（旧兜底，可选）</span>
+          <input id="qqExportDir" placeholder="例如 D:\QQExport">
+        </label>
+        <label class="field wide">
+          <span>微信源码目录</span>
+          <input id="wechatSourceDir" placeholder="vendor/wechat-src/wechat-chat-export-1.4.0">
+        </label>
+        <div class="s-actions">
+          <button class="primary jellyable" data-save="source" type="button">保存来源设置</button>
+        </div>
+      </section>
+
+      <section class="settings-panel" data-panel="local" hidden>
+        <button class="s-back jellyable" data-back type="button">← 设置</button>
+        <h2>本地模型（Ollama）</h2>
+        <p class="s-hint">自动模式会先尝试这里；本地模式只走这里，失败后降级到规则。</p>
+        <label class="field wide">
+          <span>Ollama 地址</span>
+          <input id="ollamaBase" placeholder="http://127.0.0.1:11434">
+        </label>
+        <label class="field wide">
+          <span>模型名</span>
+          <input id="ollamaModel" placeholder="qwen2.5:7b">
+        </label>
+        <div class="s-status" id="localStatusText">检测中…</div>
+        <div class="s-actions">
+          <button class="primary jellyable" data-save="local" type="button">保存本地模型</button>
+        </div>
+      </section>
+
+      <section class="settings-panel" data-panel="online" hidden>
+        <button class="s-back jellyable" data-back type="button">← 设置</button>
+        <h2>在线 API（OpenAI 兼容）</h2>
+        <p class="s-hint">自动模式在本地失败后尝试这里；API 模式只走这里，失败后降级到规则。</p>
+        <label class="field wide">
+          <span>Base URL</span>
+          <input id="onlineBase" placeholder="https://api.deepseek.com">
+        </label>
+        <label class="field wide">
+          <span>模型名</span>
+          <input id="onlineModel" placeholder="deepseek-chat">
+        </label>
+        <label class="field wide">
+          <span>API Key</span>
+          <input id="onlineApiKey" type="password" autocomplete="off" placeholder="留空表示不修改">
+        </label>
+        <div id="onlineKeyHint" class="tiny"></div>
+        <label class="check"><input id="clearApiKey" type="checkbox"> 清除已保存的 API Key</label>
+        <div class="s-status" id="onlineStatusText">检测中…</div>
+        <p class="s-hint">Key 用 Windows DPAPI 加密保存在本机，接口只返回掩码，不会写进 config.json。</p>
+        <div class="s-actions">
+          <button class="primary jellyable" data-save="online" type="button">保存在线 API</button>
+        </div>
+      </section>
+
+      <section class="settings-panel" data-panel="data" hidden>
+        <button class="s-back jellyable" data-back type="button">← 设置</button>
+        <h2>数据与清理</h2>
+        <p class="s-hint">清理只作用于导出目录/截图/微信临时缓存，不碰微信原始库、源码和日历。</p>
+        <label class="check"><input id="settingsCleanupRaw" type="checkbox"> 写入成功后清理原始导出</label>
+        <label class="check"><input id="settingsCleanupTemp" type="checkbox"> 清理微信临时密钥/解密库</label>
+        <label class="check"><input id="settingsScreenshots" type="checkbox"> 清理截图</label>
+        <label class="check"><input id="settingsMediaNetwork" type="checkbox"> 缺图时保留远程 URL（会让浏览器联网）</label>
+        <div class="s-paths">
+          <div><span>配置文件</span><code id="settingsConfigPath">—</code></div>
+          <div><span>密钥文件</span><code id="settingsSecretsPath">—</code></div>
+          <div><span>数据目录</span><code id="settingsDataPath">—</code></div>
+        </div>
+        <div class="s-actions">
+          <button class="primary jellyable" data-save="data" type="button">保存数据设置</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

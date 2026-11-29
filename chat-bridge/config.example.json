@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "server": {
+    "host": "127.0.0.1",
+    "port": 40700
+  },
+  "demo": true,
+  "sources": {
+    "qq": {
+      "enabled": true,
+      "mode": "qqnt_db",
+      "qq_number": "",
+      "db_dir": "",
+      "python": "",
+      "vendor_dir": "vendor/qqnt-chl",
+      "export_dir": "",
+      "chats": []
+    },
+    "wechat": {
+      "enabled": true,
+      "mode": "inprocess",
+      "source_dir": "vendor/wechat-src/wechat-chat-export-1.4.0",
+      "python": "",
+      "export_dir": "",
+      "chats": [
+        {
+          "id": "wechat:private:小行星",
+          "name": "小行星",
+          "type": "private",
+          "enabled": true
+        }
+      ]
+    }
+  },
+  "run": {
+    "since_days": 7,
+    "media": true,
+    "media_network": false,
+    "extract_method": "auto"
+  },
+  "ollama": {
+    "base_url": "http://127.0.0.1:11434",
+    "model": "qwen2.5:7b"
+  },
+  "online": {
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-chat"
+  },
+  "cleanup": {
+    "raw": true,
+    "temp": true,
+    "screenshots": true
+  }
+}

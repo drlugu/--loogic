@@ -1,0 +1,34 @@
+# runtime / private
+outputs/
+config.json
+secrets.json
+config.local.json
+qqnt-list*.json
+.testtmp/
+.venv*/
+.venv/
+*.log
+*.tmp
+*.part
+__pycache__/
+*.pyc
+vendor/qqnt-chl/output/
+vendor/qqnt-chl/config.toml
+# QCE 已不在主链路；源码快照留本地参考，不提交
+vendor/qce-src/
+node_modules/
+.env
+.env.*
+config.local.json
+
+# 第三方源码快照：按需要选择是否提交；不要提交其中构建产物
+vendor/**/target/
+vendor/**/dist/
+vendor/**/build/
+
+# 敏感
+*security.json
+*token*
+*.db
+*.db-wal
+*.db-shm
