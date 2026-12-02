@@ -113,6 +113,9 @@ enum class AssemblyNoticeCode {
 
     /** 身份判定范围受限（会话标识缺失或不可靠）。 */
     WEAK_IDENTITY,
+
+    /** 按显式指代词（同上/也是/同样）继承了上一分句的时间。 */
+    INHERITED_TIME,
 }
 
 data class AssemblyIssue(

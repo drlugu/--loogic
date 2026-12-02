@@ -183,19 +183,59 @@ class CommitmentAssembler(
             }
         }
 
+        // 5.5 跨句继承：只有"显式指代词 + 紧邻上一分句恰好一个直接绑定的时间"才继承
+        val clauseBounds = clauseRanges(input.text)
+        val boundByClause = mutableMapOf<Int, MutableList<Int>>()
+        boundTo.forEach { (itemIndex, span) ->
+            boundByClause.getOrPut(clauseIndex(input.text, span.timeSpan.start)) { mutableListOf() } += itemIndex
+        }
+        val inheritedFrom = mutableMapOf<Int, Int>()   // itemIndex -> 源 itemIndex
+        reliable.sortedBy { it.index }.forEach { placedItem ->
+            if (placedItem.index in boundTo) return@forEach
+            val clause = clauseIndex(input.text, placedItem.position)
+            val clauseText = clauseBounds.getOrNull(clause)?.slice(input.text).orEmpty()
+            val cue = CUE_WORDS.firstOrNull { clauseText.contains(it) } ?: return@forEach
+
+            val previousBound = boundByClause[clause - 1].orEmpty()
+            if (previousBound.size == 1) {
+                inheritedFrom[placedItem.index] = previousBound.single()
+                notices += AssemblyNotice(
+                    AssemblyNoticeCode.INHERITED_TIME,
+                    input.messageId,
+                    "按指代词「$cue」继承紧邻上一分句的时间",
+                )
+            } else {
+                ambiguous += placedItem.index
+                issues += AssemblyIssue(
+                    AssemblyIssueCode.AMBIGUOUS_BINDING,
+                    input.messageId,
+                    placedItem.span,
+                    "出现指代词「$cue」，但上一分句没有唯一可继承的时间",
+                )
+            }
+        }
+
         // 6. 逐事项装配
         val commitments = mutableListOf<Commitment>()
         val timeDetails = mutableMapOf<String, TimeDetail>()
         var weakUsed = false
+        val parseCache = mutableMapOf<TimeSpanDraft, TimeParseResult>()
+
+        fun timeOf(span: TimeSpanDraft): TimeParseResult =
+            parseCache.getOrPut(span) { normalizer.parse(span.timeText, input.receivedAtMillis, input.zoneId) }
 
         finalItems.forEach { placedItem ->
             val item = placedItem.item
-            val span = boundTo[placedItem.index]
-            val time: TimeParseResult? = span?.let {
-                normalizer.parse(it.timeText, input.receivedAtMillis, input.zoneId)
+            val directSpan = boundTo[placedItem.index]
+            val inheritedSource = inheritedFrom[placedItem.index]
+            val time: TimeParseResult? = when {
+                directSpan != null -> timeOf(directSpan)
+                inheritedSource != null -> boundTo[inheritedSource]?.let { timeOf(it) }
+                else -> null
             }
+            val inherited = inheritedSource != null
 
-            val identity = identityOf(input, placedItem, span)
+            val identity = identityOf(input, placedItem, directSpan)
             val key = hasher(identity.identity)
             val existing = identityIndex.find(key)
 
@@ -238,6 +278,7 @@ class CommitmentAssembler(
             )
 
             val needsConfirm = !placedItem.reliable ||
+                inherited ||
                 ConfirmPolicy.requiresConfirm(provisional, minConfidence) ||
                 time == null ||
                 time.needsConfirmation ||
@@ -453,9 +494,25 @@ class CommitmentAssembler(
         return index
     }
 
+    /** 按分句结束符切出的区间列表（与 [clauseIndex] 的编号一致）。 */
+    private fun clauseRanges(text: String): List<TextSpan> {
+        val ranges = mutableListOf<TextSpan>()
+        var start = 0
+        for (i in text.indices) {
+            if (text[i] in CLAUSE_DELIMITERS) {
+                ranges += TextSpan(start, i)
+                start = i + 1
+            }
+        }
+        ranges += TextSpan(start, text.length)
+        return ranges
+    }
+
     private companion object {
         val CLAUSE_DELIMITERS = setOf('。', '；', '！', '？', '\n', '\r')
         val CONNECTORS = setOf("到", "至", "-", "~", "—")
+        /** 允许跨句继承的显式指代词；没有这些词一律不继承。 */
+        val CUE_WORDS = listOf("同上", "也是", "同样", "照旧", "一样")
         const val WEAK_CONVERSATION = "user-provided"
         const val UNKNOWN_CONVERSATION = "unknown"
         const val UNKNOWN_SOURCE = "unknown-source"
