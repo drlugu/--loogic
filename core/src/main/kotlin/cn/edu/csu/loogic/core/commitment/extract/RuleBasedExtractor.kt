@@ -48,7 +48,7 @@ class RuleBasedExtractor(
 
             val raw = normalized.substring(residual.start, residual.endExclusive).trim()
             val cleaned = cleanWhat(raw)
-            if (cleaned.length < 2) return@forEach
+            if (cleaned.isEmpty()) return@forEach
             if (!containsCue(cleaned) && !containsModal(normalized.substring(segment.start, segment.endExclusive))) return@forEach
             if (isQuestion(normalized.substring(segment.start, segment.endExclusive))) return@forEach
 
@@ -62,6 +62,9 @@ class RuleBasedExtractor(
                 owner = owner,
             )
         }
+
+        // 没有事项就没有可绑定对象：时间片段也不输出，避免"有时间的空承诺"
+        if (items.isEmpty()) return ExtractionOutput()
 
         val spans = timeMatches.map { match ->
             TimeSpanDraft(
@@ -105,7 +108,7 @@ class RuleBasedExtractor(
         }
         if (cursor < segment.endExclusive) pieces += Segment(cursor, segment.endExclusive)
 
-        return pieces.maxByOrNull { it.endExclusive - it.start }?.takeIf { it.endExclusive - it.start >= 2 }
+        return pieces.maxByOrNull { it.endExclusive - it.start }?.takeIf { it.endExclusive - it.start >= 1 }
     }
 
     // ---- 文本清理 ----
@@ -141,6 +144,7 @@ class RuleBasedExtractor(
             "参加", "见", "约", "回复", "确认", "带", "买", "还", "提醒", "安排", "负责",
             "处理", "检查", "更新", "汇报", "报", "上传", "下载", "打印", "签字", "对接",
             "联系", "通知", "补充", "修改", "复盘", "交付", "验收", "面谈", "讨论",
+            "吃饭", "吃", "见", "拿", "取", "寄", "送",
         )
 
         /** 情态/祈使线索：即使没有动作词，也可能是一条待办。 */
