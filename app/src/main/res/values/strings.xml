@@ -54,4 +54,37 @@
     <string name="message_confidence">%1$s · %2$d%%</string>
     <string name="message_unknown_sender">未知发送者</string>
     <string name="message_incomplete">内容可能被系统裁剪</string>
+
+    <!-- M4 / M5 -->
+    <string name="reminder_channel_name">承诺提醒</string>
+    <string name="reminder_channel_desc">在承诺开始前提醒你</string>
+
+    <string name="tab_capture">采集</string>
+    <string name="tab_confirm">待确认</string>
+    <string name="tab_calendar">日历</string>
+
+    <string name="confirm_title">待确认的承诺</string>
+    <string name="confirm_empty">还没有待确认的承诺。我在后台盯着聊天消息，一旦发现"谁答应了什么、什么时候"就会放到这里。</string>
+    <string name="confirm_action_confirm">确认并写入日历</string>
+    <string name="confirm_action_ignore">忽略</string>
+    <string name="confirm_action_delete">删除</string>
+    <string name="confirm_needs_confirm_hint">这条还需要你核对时间或责任人</string>
+    <string name="confirm_time_missing">时间待补充</string>
+    <string name="confirm_time_vague">时间不确定：%1$s</string>
+    <string name="confirm_owner">责任人：%1$s</string>
+    <string name="confirm_evidence">原文：%1$s</string>
+    <string name="confirm_written">已写入日历</string>
+    <string name="confirm_write_failed">写入失败：没有日历权限或没有可用日历</string>
+    <string name="confirm_need_calendar_permission">需要日历权限才能写入</string>
+    <string name="confirm_ignore_done">已忽略</string>
+    <string name="calendar_title">日历</string>
+    <string name="calendar_empty">还没有已写入日历的承诺。</string>
+    <string name="calendar_permission_hint">授予日历权限后可以查看与管理已写入的事件</string>
+    <string name="calendar_action_grant">授予日历权限</string>
+    <string name="calendar_event_range">%1$s — %2$s</string>
+
+    <string name="status_candidate">候选</string>
+    <string name="status_pending_confirm">待确认</string>
+    <string name="status_confirmed">已确认</string>
+    <string name="status_scheduled">已写入日历</string>
 </resources>
