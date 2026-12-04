@@ -33,6 +33,6 @@
 | 项 | 说明 | 计划 |
 |---|---|---|
 | `targetSdk` 35 → 36 | Android 16 起要求适配；升级需处理 edge-to-edge 内边距 | M5 与真实界面一起做 |
-| 仓储层集成测试 | SQLite 实现目前只有手工验证，无自动化测试 | M2 前补 |
+| 仓储层集成测试 | SQLite 实现（RawMessageStore / CommitmentStore）仍只有手工验证，无自动化测试 | 需 Robolectric 或真机；未完成 |
 | 依赖版本 | Kotlin 2.2.20、coroutines 1.9.0 非最新 | 等 M2 完成后统一升级并跑全量验证 |
 | 无障碍窗口内容 | 明确不做，保持最小授权 | 不计划 |
