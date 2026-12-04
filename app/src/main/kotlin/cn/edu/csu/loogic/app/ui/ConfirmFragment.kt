@@ -36,6 +36,7 @@ class ConfirmFragment : Fragment() {
         onConfirm = { commit(it) },
         onIgnore = { ignore(it) },
         onDelete = { repository.delete(it.id) },
+        onEditTime = { editTime(it) },
     )
 
     private var pendingConfirmId: String? = null
@@ -80,6 +81,51 @@ class ConfirmFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    private fun editTime(commitment: Commitment) {
+        val cal = java.util.Calendar.getInstance()
+        commitment.time?.startMillis?.let { cal.timeInMillis = it }
+
+        android.app.DatePickerDialog(
+            requireContext(),
+            { _, year, month, day ->
+                android.app.TimePickerDialog(
+                    requireContext(),
+                    { _, hour, minute ->
+                        val start = java.util.Calendar.getInstance().apply {
+                            set(year, month, day, hour, minute, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        askDuration(commitment, start)
+                    },
+                    cal.get(java.util.Calendar.HOUR_OF_DAY),
+                    cal.get(java.util.Calendar.MINUTE),
+                    true,
+                ).show()
+            },
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH),
+            cal.get(java.util.Calendar.DAY_OF_MONTH),
+        ).show()
+    }
+
+    private fun askDuration(commitment: Commitment, startMillis: Long) {
+        val durations = listOf(30, 60, 120, 180, 24 * 60)
+        val labels = arrayOf("30 分钟", "1 小时", "2 小时", "3 小时", "全天")
+
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle(R.string.dialog_duration_title)
+            .setItems(labels) { _, which ->
+                val end = startMillis + durations[which] * 60_000L
+                if (repository.updateTime(commitment.id, startMillis, end)) {
+                    toast(getString(R.string.toast_time_updated))
+                } else {
+                    toast(getString(R.string.toast_time_invalid))
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun commit(commitment: Commitment) {

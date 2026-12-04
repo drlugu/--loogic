@@ -9,6 +9,7 @@ import cn.edu.csu.loogic.core.calendar.CalendarEventFactory
 import cn.edu.csu.loogic.core.calendar.CalendarEventSpec
 import cn.edu.csu.loogic.core.commitment.Commitment
 import cn.edu.csu.loogic.core.commitment.CommitmentStatus
+import cn.edu.csu.loogic.core.commitment.TimeExpr
 import cn.edu.csu.loogic.core.commitment.TimePrecision
 import cn.edu.csu.loogic.core.commitment.assembly.AssemblyPipeline
 import cn.edu.csu.loogic.core.commitment.assembly.AssemblyRunResult
@@ -157,6 +158,27 @@ class CommitmentRepository private constructor(private val context: Context) {
         store.setCalendarEventId(id, eventId)
         publish()
         return ConfirmOutcome.Scheduled
+    }
+
+    /** 手动修正时间：重建 TimeExpr，状态仍为待确认（用户改完还要点确认）。 */
+    fun updateTime(id: String, startMillis: Long, endMillis: Long): Boolean {
+        val commitment = store.find(id) ?: return false
+        if (endMillis <= startMillis) return false
+
+        val zone = preferences.userTimeZone() ?: TimeZone.getDefault().id
+        val duration = endMillis - startMillis
+        val precision = if (duration >= 24L * 60 * 60 * 1000) TimePrecision.DAY else TimePrecision.HOUR
+        val time = TimeExpr.window(
+            raw = "手动修改",
+            baseMillis = commitment.evidence.messageReceivedAtMillis,
+            startMillis = startMillis,
+            endMillis = endMillis,
+            precision = precision,
+            parseZoneId = zone,
+        )
+        store.save(commitment.copy(time = time, needsConfirm = false))
+        publish()
+        return true
     }
 
     fun ignore(id: String) {

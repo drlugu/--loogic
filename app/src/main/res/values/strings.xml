@@ -79,6 +79,10 @@
     <string name="confirm_action_confirm">确认并写入日历</string>
     <string name="confirm_action_ignore">忽略</string>
     <string name="confirm_action_delete">删除</string>
+    <string name="confirm_action_edit_time">改时间</string>
+    <string name="dialog_duration_title">这段安排多长</string>
+    <string name="toast_time_updated">时间已更新，请再次确认</string>
+    <string name="toast_time_invalid">时间无效，请重选</string>
     <string name="confirm_needs_confirm_hint">这条还需要你核对时间或责任人</string>
     <string name="confirm_time_missing">时间待补充</string>
     <string name="confirm_time_vague">时间不确定：%1$s</string>

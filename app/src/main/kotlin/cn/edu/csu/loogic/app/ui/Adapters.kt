@@ -16,6 +16,7 @@ class CommitmentAdapter(
     private val onConfirm: (Commitment) -> Unit,
     private val onIgnore: (Commitment) -> Unit,
     private val onDelete: (Commitment) -> Unit,
+    private val onEditTime: (Commitment) -> Unit,
 ) : ListAdapter<Commitment, CommitmentAdapter.Holder>(DIFF) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
@@ -44,6 +45,7 @@ class CommitmentAdapter(
             binding.buttonConfirm.isEnabled = commitment.status != CommitmentStatus.SCHEDULED
 
             binding.buttonConfirm.setOnClickListener { onConfirm(commitment) }
+            binding.buttonEditTime.setOnClickListener { onEditTime(commitment) }
             binding.buttonIgnore.setOnClickListener { onIgnore(commitment) }
             binding.buttonDelete.setOnClickListener { onDelete(commitment) }
         }
