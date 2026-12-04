@@ -18,6 +18,11 @@
     <string name="capture_switch">采集总开关</string>
     <string name="a11y_switch">无障碍补全通道</string>
     <string name="action_choose">选择</string>
+    <string name="label_time_zone">解析时区</string>
+    <string name="timezone_follow_system">跟随系统（%1$s）</string>
+    <string name="timezone_override">%1$s（手动）</string>
+    <string name="dialog_timezone_title">选择解析时区</string>
+    <string name="timezone_updated">已更新解析时区</string>
 
     <string name="section_messages">最近采集</string>
     <string name="stats_placeholder">今日 0 条 · 合计 0 条 · 丢弃 0 条</string>
@@ -25,6 +30,8 @@
     <string name="empty_hint">还没有采集到消息。请确认通知使用权已开启、目标应用已在允许列表中，并且该应用开启了「通知显示消息详情」。</string>
 
     <string name="action_refresh">刷新</string>
+    <string name="action_demo">演示模式</string>
+    <string name="toast_demo_loaded">已写入 3 条演示消息，去「待确认」看看</string>
     <string name="action_export">导出报告</string>
     <string name="action_paste">粘贴一条</string>
     <string name="action_clear">清空</string>

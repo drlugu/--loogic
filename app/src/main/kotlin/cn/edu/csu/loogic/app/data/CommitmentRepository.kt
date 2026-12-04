@@ -54,7 +54,9 @@ sealed interface ConfirmOutcome {
 class CommitmentRepository private constructor(private val context: Context) {
 
     private val store = CommitmentStore(context)
+    private val preferences = AppPreferences(context)
     private val gateway: CalendarGateway = SystemCalendarGateway(context)
+    private val calendarReader = cn.edu.csu.loogic.app.calendar.SystemCalendarReader(context)
     private val scheduler = ReminderScheduler(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -90,7 +92,7 @@ class CommitmentRepository private constructor(private val context: Context) {
                     sourcePackage = raw.sourcePackage,
                 )
 
-                when (val run = pipeline.process(message, System.currentTimeMillis())) {
+                when (val run = pipeline.process(message, System.currentTimeMillis(), preferences.userTimeZone())) {
                     is AssemblyRunResult.Completed -> {
                         run.result.commitments.forEach { candidate ->
                             val pending = candidate.withStatus(CommitmentStatus.PENDING_CONFIRM)
@@ -118,8 +120,25 @@ class CommitmentRepository private constructor(private val context: Context) {
         val spec = CalendarEventFactory.from(confirmed)
 
         if (spec != null && !force) {
+            val conflicts = mutableListOf<cn.edu.csu.loogic.core.schedule.Conflict>()
             val existing = store.all().filter { it.status == CommitmentStatus.SCHEDULED }
-            val conflicts = cn.edu.csu.loogic.core.calendar.CommitmentConflictChecker.conflicts(confirmed, existing)
+            conflicts += cn.edu.csu.loogic.core.calendar.CommitmentConflictChecker.conflicts(confirmed, existing)
+
+            // 再与系统日历里的其他事件比对一次
+            val candidateBlock = cn.edu.csu.loogic.core.commitment.CommitmentScheduleMapper.toOccupancyBlock(confirmed)
+            if (candidateBlock != null && !candidateBlock.isInstant) {
+                val day = 24L * 60 * 60 * 1000
+                val systemBlocks = calendarReader.eventsBetween(
+                    candidateBlock.startMillis - day,
+                    candidateBlock.endMillis + day,
+                )
+                if (systemBlocks.isNotEmpty()) {
+                    conflicts += cn.edu.csu.loogic.core.schedule.ConflictDetector()
+                        .detect(systemBlocks + candidateBlock)
+                        .filter { it.first.id == candidateBlock.id || it.second.id == candidateBlock.id }
+                }
+            }
+
             if (conflicts.isNotEmpty()) return ConfirmOutcome.HasConflicts(conflicts)
         }
 

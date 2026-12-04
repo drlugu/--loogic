@@ -14,6 +14,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.edu.csu.loogic.app.MessageAdapter
 import cn.edu.csu.loogic.app.R
+import cn.edu.csu.loogic.app.data.AppPreferences
 import cn.edu.csu.loogic.app.data.CommitmentRepository
 import cn.edu.csu.loogic.app.databinding.DialogInputBinding
 import cn.edu.csu.loogic.app.databinding.FragmentCaptureBinding
@@ -23,6 +24,7 @@ import cn.edu.csu.loogic.ingest.data.IngestState
 import cn.edu.csu.loogic.ingest.data.KnownChatApps
 import cn.edu.csu.loogic.ingest.diagnostics.DiagnosticsReport
 import cn.edu.csu.loogic.ingest.platform.PermissionState
+import java.util.TimeZone
 import kotlinx.coroutines.launch
 
 /**
@@ -37,6 +39,7 @@ class CaptureFragment : Fragment() {
     private val adapter = MessageAdapter()
     private val container by lazy { IngestRuntime.get(requireContext().applicationContext) }
     private val commitments by lazy { CommitmentRepository.get(requireContext().applicationContext) }
+    private val preferences by lazy { AppPreferences(requireContext().applicationContext) }
 
     private var suppressSwitchCallbacks = false
     private var latestState: IngestState = IngestState()
@@ -60,6 +63,7 @@ class CaptureFragment : Fragment() {
         syncSwitchesFromSettings()
         renderPermissions()
         renderAllowedApps()
+        renderTimeZone()
         container.repository.refresh()
     }
 
@@ -83,6 +87,8 @@ class CaptureFragment : Fragment() {
             launchSettings(PermissionState.accessibilitySettings(requireContext()))
         }
         binding.buttonAllowedApps.setOnClickListener { showAllowedAppsDialog() }
+        binding.buttonTimeZone.setOnClickListener { showTimeZoneDialog() }
+        binding.buttonDemo.setOnClickListener { loadDemo() }
         binding.buttonRefresh.setOnClickListener { container.repository.refresh() }
         binding.buttonPaste.setOnClickListener { showPasteDialog() }
         binding.buttonExport.setOnClickListener { exportReport() }
@@ -172,8 +178,49 @@ class CaptureFragment : Fragment() {
     private fun permissionColor(granted: Boolean): Int =
         requireContext().getColor(if (granted) R.color.status_ok else R.color.status_warn)
 
-    private fun showAllowedAppsDialog() {
-        val known = KnownChatApps.ALL
+    private fun loadDemo() {
+        DEMO_MESSAGES.forEach { container.repository.ingestUserProvided(it) }
+        showMessage(getString(R.string.toast_demo_loaded))
+    }
+
+    private fun renderTimeZone() {
+        val override = preferences.userTimeZone()
+        val device = TimeZone.getDefault().id
+        val value = if (override == null) {
+            getString(R.string.timezone_follow_system, device)
+        } else {
+            getString(R.string.timezone_override, override)
+        }
+        binding.textTimeZone.text = "${getString(R.string.label_time_zone)}：$value"
+    }
+
+    private fun showTimeZoneDialog() {
+        val system = getString(R.string.timezone_follow_system, TimeZone.getDefault().id)
+        val zones = listOf(
+            system,
+            "Asia/Shanghai",
+            "Asia/Tokyo",
+            "UTC",
+            "America/New_York",
+            "Europe/London",
+        )
+        val current = preferences.userTimeZone()
+        val checked = zones.indexOf(current ?: system).coerceAtLeast(0)
+
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.dialog_timezone_title)
+            .setSingleChoiceItems(zones.toTypedArray(), checked) { dialog, which ->
+                val picked = zones[which]
+                preferences.setUserTimeZone(if (picked == system) null else picked)
+                renderTimeZone()
+                showMessage(getString(R.string.timezone_updated))
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showAllowedAppsDialog() {        val known = KnownChatApps.ALL
         val knownPackages = known.map { it.packageName }.toSet()
         val extraPackages = (container.settings.allowedPackages() - knownPackages).sorted()
 
@@ -253,5 +300,14 @@ class CaptureFragment : Fragment() {
 
     private fun showMessage(text: String) {
         android.widget.Toast.makeText(requireContext(), text, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private companion object {
+        /** 演示用样例：覆盖"带时间的安排""截止任务""无时间的提醒"。 */
+        val DEMO_MESSAGES = listOf(
+            "明天下午三点开会，记得带材料",
+            "周五前把报告发我",
+            "后天上午十点交实验报告",
+        )
     }
 }
