@@ -166,16 +166,13 @@ class CommitmentRepository private constructor(private val context: Context) {
         if (endMillis <= startMillis) return false
 
         val zone = preferences.userTimeZone() ?: TimeZone.getDefault().id
-        val duration = endMillis - startMillis
-        val precision = if (duration >= 24L * 60 * 60 * 1000) TimePrecision.DAY else TimePrecision.HOUR
-        val time = TimeExpr.window(
+        val time = cn.edu.csu.loogic.core.commitment.ManualTimeEdit.window(
             raw = "手动修改",
             baseMillis = commitment.evidence.messageReceivedAtMillis,
             startMillis = startMillis,
             endMillis = endMillis,
-            precision = precision,
             parseZoneId = zone,
-        )
+        ) ?: return false
         store.save(commitment.copy(time = time, needsConfirm = false))
         publish()
         return true
