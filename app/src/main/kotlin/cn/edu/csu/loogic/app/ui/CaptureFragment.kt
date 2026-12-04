@@ -64,6 +64,7 @@ class CaptureFragment : Fragment() {
         renderPermissions()
         renderAllowedApps()
         renderTimeZone()
+        renderReminder()
         container.repository.refresh()
     }
 
@@ -88,6 +89,7 @@ class CaptureFragment : Fragment() {
         }
         binding.buttonAllowedApps.setOnClickListener { showAllowedAppsDialog() }
         binding.buttonTimeZone.setOnClickListener { showTimeZoneDialog() }
+        binding.buttonReminder.setOnClickListener { showReminderDialog() }
         binding.buttonDemo.setOnClickListener { loadDemo() }
         binding.buttonRefresh.setOnClickListener { container.repository.refresh() }
         binding.buttonPaste.setOnClickListener { showPasteDialog() }
@@ -181,6 +183,29 @@ class CaptureFragment : Fragment() {
     private fun loadDemo() {
         DEMO_MESSAGES.forEach { container.repository.ingestUserProvided(it) }
         showMessage(getString(R.string.toast_demo_loaded))
+    }
+
+    private fun renderReminder() {
+        binding.textReminder.text =
+            "${getString(R.string.label_reminder)}：" + getString(R.string.reminder_value, preferences.reminderMinutes())
+    }
+
+    private fun showReminderDialog() {
+        val options = listOf(5, 10, 15, 30, 60)
+        val current = preferences.reminderMinutes()
+        val checked = options.indexOf(current).coerceAtLeast(1)
+        val labels = options.map { getString(R.string.reminder_value, it) }.toTypedArray()
+
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.dialog_reminder_title)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                preferences.setReminderMinutes(options[which])
+                renderReminder()
+                showMessage(getString(R.string.reminder_updated))
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun renderTimeZone() {

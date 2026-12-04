@@ -16,7 +16,16 @@ class AppPreferences(context: Context) {
         }.apply()
     }
 
+    /** 提前多少分钟提醒，默认 10。 */
+    fun reminderMinutes(): Int = prefs.getInt(KEY_REMINDER_MINUTES, DEFAULT_REMINDER_MINUTES)
+
+    fun setReminderMinutes(minutes: Int) {
+        prefs.edit().putInt(KEY_REMINDER_MINUTES, minutes.coerceIn(0, 120)).apply()
+    }
+
     private companion object {
         const val KEY_USER_ZONE = "user_time_zone"
+        const val KEY_REMINDER_MINUTES = "reminder_minutes"
+        const val DEFAULT_REMINDER_MINUTES = 10
     }
 }

@@ -117,7 +117,7 @@ class CommitmentRepository private constructor(private val context: Context) {
         }
 
         val confirmed = commitment.copy(needsConfirm = false)
-        val spec = CalendarEventFactory.from(confirmed)
+        val spec = CalendarEventFactory.from(confirmed, preferences.reminderMinutes())
 
         if (spec != null && !force) {
             val conflicts = mutableListOf<cn.edu.csu.loogic.core.schedule.Conflict>()
@@ -185,7 +185,7 @@ class CommitmentRepository private constructor(private val context: Context) {
         _commitments.value = all
         _events.value = all
             .filter { it.status == CommitmentStatus.SCHEDULED }
-            .mapNotNull { CalendarEventFactory.from(it) }
+            .mapNotNull { CalendarEventFactory.from(it, preferences.reminderMinutes()) }
             .sortedBy { it.startMillis }
     }
 

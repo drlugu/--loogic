@@ -23,6 +23,10 @@
     <string name="timezone_override">%1$s（手动）</string>
     <string name="dialog_timezone_title">选择解析时区</string>
     <string name="timezone_updated">已更新解析时区</string>
+    <string name="label_reminder">提醒</string>
+    <string name="reminder_value">提前 %1$d 分钟</string>
+    <string name="dialog_reminder_title">提前多久提醒</string>
+    <string name="reminder_updated">已更新提醒时间</string>
 
     <string name="section_messages">最近采集</string>
     <string name="stats_placeholder">今日 0 条 · 合计 0 条 · 丢弃 0 条</string>
