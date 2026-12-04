@@ -40,6 +40,9 @@ sealed interface ConfirmOutcome {
     /** 缺少日历权限。 */
     data object NeedsCalendarPermission : ConfirmOutcome
 
+    /** 与已写入日历的承诺时间重叠，需要用户确认后再写。 */
+    data class HasConflicts(val conflicts: List<cn.edu.csu.loogic.core.schedule.Conflict>) : ConfirmOutcome
+
     data class Failed(val message: String) : ConfirmOutcome
 }
 
@@ -104,7 +107,7 @@ class CommitmentRepository private constructor(private val context: Context) {
         }
     }
 
-    fun confirm(id: String): ConfirmOutcome {
+    fun confirm(id: String, force: Boolean = false): ConfirmOutcome {
         val commitment = store.find(id) ?: return ConfirmOutcome.Failed("未找到这条承诺")
         val time = commitment.time
         if (time == null || time.precision == TimePrecision.VAGUE || !time.hasResolvedWindow) {
@@ -113,6 +116,12 @@ class CommitmentRepository private constructor(private val context: Context) {
 
         val confirmed = commitment.copy(needsConfirm = false)
         val spec = CalendarEventFactory.from(confirmed)
+
+        if (spec != null && !force) {
+            val existing = store.all().filter { it.status == CommitmentStatus.SCHEDULED }
+            val conflicts = cn.edu.csu.loogic.core.calendar.CommitmentConflictChecker.conflicts(confirmed, existing)
+            if (conflicts.isNotEmpty()) return ConfirmOutcome.HasConflicts(conflicts)
+        }
 
         if (spec == null) {
             val onlyConfirmed = confirmed.withStatus(CommitmentStatus.CONFIRMED)

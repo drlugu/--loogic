@@ -100,8 +100,26 @@ class ConfirmFragment : Fragment() {
             ConfirmOutcome.ConfirmedOnly -> toast("已确认（截止任务不写入日历）")
             ConfirmOutcome.NeedsTime -> toast("这条的时间还没确定，请先补充时间")
             ConfirmOutcome.NeedsCalendarPermission -> toast(getString(R.string.confirm_write_failed))
+            is ConfirmOutcome.HasConflicts -> showConflictDialog(id, outcome)
             is ConfirmOutcome.Failed -> toast(outcome.message)
         }
+    }
+
+    private fun showConflictDialog(id: String, outcome: ConfirmOutcome.HasConflicts) {
+        val names = outcome.conflicts.flatMap { listOf(it.first.title, it.second.title) }
+            .distinct()
+            .joinToString("、")
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle("时间冲突")
+            .setMessage("与「$names」的时间重叠。仍然写入日历吗？")
+            .setPositiveButton("仍然写入") { _, _ ->
+                when (repository.confirm(id, force = true)) {
+                    ConfirmOutcome.Scheduled -> toast(getString(R.string.confirm_written))
+                    else -> toast(getString(R.string.confirm_write_failed))
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private fun ignore(commitment: Commitment) {
