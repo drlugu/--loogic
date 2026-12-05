@@ -186,11 +186,26 @@ class DateTimeRuleNormalizerTest {
     }
 
     @Test
-    fun `星期加时刻时给出星期类原因`() {
-        val result = normalizer.parse("周五9点开会", base, zoneId)
+    fun `周几加时刻解析为当天时刻窗口`() {
+        // base = 2026-11-20（周五）10:00
+        val todayFriday = normalizer.parse("周五9点开会", base, zoneId)
+        assertEquals(TimePrecision.HOUR, todayFriday.expr.precision)
+        assertEquals(millis(day(0), 9), todayFriday.expr.startMillis)
+        assertEquals(millis(day(0), 10), todayFriday.expr.endMillis)
+
+        val nextWednesday = normalizer.parse("下周三下午三点开会", base, zoneId)
+        assertEquals(TimePrecision.HOUR, nextWednesday.expr.precision)
+        assertEquals(millis(day(5), 15), nextWednesday.expr.startMillis)
+        assertEquals(millis(day(5), 16), nextWednesday.expr.endMillis)
+    }
+
+    @Test
+    fun `已经过去的周几加时刻仍是歧义`() {
+        val result = normalizer.parse("这周三9点开会", base, zoneId)
 
         assertEquals(TimePrecision.VAGUE, result.expr.precision)
-        assertEquals(ParseReason.UNSUPPORTED_FORMAT, result.reason)
+        assertEquals(ParseReason.AMBIGUOUS_WEEK, result.reason)
+        assertTrue(result.needsConfirmation)
     }
 
     // ---- 多个表达式 ----

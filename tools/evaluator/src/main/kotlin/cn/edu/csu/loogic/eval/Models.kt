@@ -28,6 +28,11 @@ data class LabeledMessage(
     val timeStart: String? = null,
     /** 归一化后的结束时间；瞬时截止点可与 start 相同。 */
     val timeEnd: String? = null,
+    /**
+     * 消息接收时间（ISO 本地时间，如 2026-11-20T10:00:00），相对时间解析的基准。
+     * 历史标注没有该字段，预测工具会退回命令行 `--base-time`。
+     */
+    val receivedAt: String? = null,
     /** 标注员认为这句需要用户确认（模糊、指代不明）。 */
     val needsConfirm: Boolean = false,
     val note: String = "",

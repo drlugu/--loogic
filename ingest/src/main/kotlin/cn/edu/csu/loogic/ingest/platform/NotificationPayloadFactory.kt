@@ -1,7 +1,6 @@
 package cn.edu.csu.loogic.ingest.platform
 
 import android.app.Notification
-import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
 import android.service.notification.StatusBarNotification
@@ -51,10 +50,10 @@ object NotificationPayloadFactory {
         val extras: Bundle = notification.extras ?: Bundle()
 
         val title = text(extras, Notification.EXTRA_TITLE)
-        val conversationTitle = text(extras, Notification.EXTRA_CONVERSATION_TITLE)
+        val rawConversationTitle = text(extras, Notification.EXTRA_CONVERSATION_TITLE)
             ?: title
             ?: text(extras, Notification.EXTRA_TITLE_BIG)
-            ?: UNKNOWN_CONVERSATION
+        val conversationTitle = rawConversationTitle ?: UNKNOWN_CONVERSATION
 
         val flags = notification.flags
 
@@ -65,7 +64,8 @@ object NotificationPayloadFactory {
                 tag = tag,
                 key = key,
                 group = notification.group,
-                title = conversationTitle,
+                // 传原始标题（可为 null）：占位文案"未知会话"不能当会话标识，否则所有未知标题会并成一个会话。
+                title = rawConversationTitle,
             ),
             conversationTitle = conversationTitle,
             postedAtMillis = postedAtMillis,
@@ -89,12 +89,11 @@ object NotificationPayloadFactory {
             ?: emptyList()
 
     private fun readMessages(extras: Bundle): List<ChatMessage> {
-        val raw: Array<out Parcelable?> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java) ?: emptyArray()
-        } else {
-            @Suppress("DEPRECATION")
-            extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: emptyArray()
-        }
+        // 注意：API 33+ 的 getParcelableArray(key, Bundle::class.java) 会把底层数组强转成 Bundle[]，
+        // 若通知把 EXTRA_MESSAGES 存成 Parcelable[]（部分 ROM/构造方式如此）会抛 ClassCastException，
+        // 结果是整条通知被静默丢弃。这里统一读 Parcelable[] 再逐个过滤 Bundle，跨版本更稳。
+        @Suppress("DEPRECATION")
+        val raw: Array<out Parcelable?> = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: emptyArray()
 
         return raw.mapNotNull { it as? Bundle }.mapNotNull { bundle -> bundle.toChatMessage() }
     }
@@ -103,7 +102,11 @@ object NotificationPayloadFactory {
         val body = getCharSequence("text")?.toString()?.trim().orEmpty()
         if (body.isEmpty()) return null
 
-        val sender = when (val rawSender = get("sender")) {
+        // sender 在 Android 7 是 CharSequence、Android 11+ 可能是 Person 的 Bundle，两种都要兼容。
+        // Bundle.get 在新 API 上被弃用，但这里必须先判断运行时类型，保留一个显式抑制。
+        @Suppress("DEPRECATION")
+        val rawSender = get("sender")
+        val sender = when (rawSender) {
             is CharSequence -> rawSender.toString().trim().takeIf { it.isNotEmpty() }
             is Bundle -> rawSender.getCharSequence("name")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             else -> null
@@ -131,8 +134,9 @@ object NotificationPayloadFactory {
         if (key != null) {
             val parts = key.split('|', limit = MAX_KEY_PARTS)
             // parts = [pkg, id, tag, uid, pid]
+            // 只取 tag 段。不能回退到通知 id：id 常随消息变化，回退它会把同一会话
+            // 拆成多条（与下方"宁可合并也不要拆散"的约定相反）。
             parts.getOrNull(2)?.takeIf { it.isNotBlank() }?.let { return it }
-            parts.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { return it }
         }
 
         title?.takeIf { it.isNotBlank() }?.let { return it }

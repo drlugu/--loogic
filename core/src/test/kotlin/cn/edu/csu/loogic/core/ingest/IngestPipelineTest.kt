@@ -229,6 +229,28 @@ class IngestPipelineTest {
     }
 
     @Test
+    fun `通知投递时间在未来时收敛到当前时间`() {
+        val result = pipeline.process(
+            payload(text = "明天见", postedAtMillis = now + 3_600_000L),
+            context(),
+        )
+
+        assertEquals(1, result.accepted.size)
+        assertEquals("未来时间戳必须收敛到 now，避免永远最新/清理不掉", now, result.accepted.single().receivedAtMillis)
+    }
+
+    @Test
+    fun `消息自带时间戳在未来时也收敛到当前时间`() {
+        val result = pipeline.process(
+            payload(messages = listOf(ChatMessage("张三", "明天见", now + 600_000L))),
+            context(),
+        )
+
+        assertEquals(1, result.accepted.size)
+        assertEquals(now, result.accepted.single().receivedAtMillis)
+    }
+
+    @Test
     fun `被截断的文本标记为内容不完整并降低可信度`() {
         val result = pipeline.process(payload(text = "周五前把报告发你…"), context())
 

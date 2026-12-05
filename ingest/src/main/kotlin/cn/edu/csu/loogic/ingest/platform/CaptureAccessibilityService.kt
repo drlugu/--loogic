@@ -35,7 +35,12 @@ class CaptureAccessibilityService : AccessibilityService() {
             val payload = NotificationPayloadFactory.from(
                 packageName = packageName,
                 notification = notification,
-                postedAtMillis = safeEvent.eventTime,
+                // eventTime 是 uptime，必须换算成 epoch，否则会被采集管线当成过期消息丢弃
+                postedAtMillis = AccessibilityEventTime.toEpochMillis(
+                    eventUptimeMillis = safeEvent.eventTime,
+                    nowUptimeMillis = android.os.SystemClock.uptimeMillis(),
+                    nowEpochMillis = System.currentTimeMillis(),
+                ),
                 tag = null,
                 key = null,
                 channel = IngestChannel.ACCESSIBILITY,

@@ -18,6 +18,10 @@ import java.time.format.DateTimeFormatter
  * 1. 真机验证当天，直接把报告贴进 `docs/m1-消息接入.md` 的实测记录，不用手抄；
  * 2. 给老师看"我们现在做到哪一步"，比口头描述可信；
  * 3. 出问题时（采不到数据）第一时间能判断是权限、白名单还是系统裁剪。
+ *
+ * **隐私约束（T-18 复核）**：报告会被系统分享给其他应用，因此**不得包含聊天原文、
+ * 发送者与会话名称**；只保留来源应用、通道、时间、正文长度、完整度与可信度等元数据。
+ * 需要看原文时在应用内采集页查看，原文不出本机。
  */
 object DiagnosticsReport {
 
@@ -69,20 +73,18 @@ object DiagnosticsReport {
         }
         appendLine()
 
-        appendLine("【四、最近 ${state.recent.size} 条消息】")
+        appendLine("【四、最近 ${state.recent.size} 条消息】（已隐去原文/发送者/会话名，只保留元数据）")
         if (state.recent.isEmpty()) {
             appendLine("暂无。若手机上有新消息却一直为空，按此顺序排查：")
             appendLine("1) 通知使用权是否开启；2) 目标应用是否在允许列表；")
             appendLine("3) 该应用是否关闭了“通知显示消息详情”；4) 是否被系统电池优化杀掉。")
         } else {
             state.recent.take(PREVIEW_LIMIT).forEach { message ->
-                val sender = message.sender ?: "（未知发送者）"
-                val title = message.conversationTitle
-                val text = message.text.replace("\n", " ").take(PREVIEW_TEXT_LIMIT)
                 appendLine(
                     "[${timeFormatter.format(Instant.ofEpochMilli(message.receivedAtMillis))}] " +
-                        "${KnownChatApps.labelOf(message.sourcePackage)} · $title · $sender " +
-                        "（${message.channel.label} ${(message.confidence * 100).toInt()}%）$text",
+                        "${KnownChatApps.labelOf(message.sourcePackage)} · ${message.channel.label} · " +
+                        "正文 ${message.text.length} 字 · ${if (message.contentComplete) "完整" else "截断"} · " +
+                        "可信度 ${(message.confidence * 100).toInt()}%",
                 )
             }
             if (state.recent.size > PREVIEW_LIMIT) {
@@ -105,5 +107,4 @@ object DiagnosticsReport {
     }.getOrDefault("unknown")
 
     private const val PREVIEW_LIMIT = 10
-    private const val PREVIEW_TEXT_LIMIT = 40
 }

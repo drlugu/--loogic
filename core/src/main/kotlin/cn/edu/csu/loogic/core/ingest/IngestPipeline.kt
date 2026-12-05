@@ -114,7 +114,10 @@ class IngestPipeline {
                 continue
             }
 
-            val receivedAt = candidate.timestampMillis?.takeIf { it > 0L } ?: postedAtMillis
+            val rawReceivedAt = candidate.timestampMillis?.takeIf { it > 0L } ?: postedAtMillis
+            // 未来时间戳（设备与发送方时钟偏差、伪造/损坏的通知）必须收敛到当前时间：
+            // 否则消息会永远排在最前，且保留期清理（按 receivedAt 比较）也永远清不掉它。
+            val receivedAt = rawReceivedAt.coerceAtMost(context.nowMillis)
             if (receivedAt < context.nowMillis - context.maxAgeMillis) {
                 rejections += IngestRejection(RejectReason.TOO_OLD, text.take(24))
                 continue

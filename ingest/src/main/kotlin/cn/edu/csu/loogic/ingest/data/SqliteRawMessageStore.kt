@@ -32,7 +32,11 @@ class SqliteRawMessageStore(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // 版本 1 为初始版本，尚无迁移需要。
+        // 数据安全底线：升级必须写显式迁移（ALTER TABLE），不允许静默 no-op 导致后续查询缺列崩溃。
+        // 目前只有 v1，正常情况下不会走到这里；若未来改了 DATABASE_VERSION 却没写迁移，让问题立刻暴露。
+        throw IllegalStateException(
+            "缺少 v$oldVersion → v$newVersion 的采集库迁移：请实现显式迁移，而不是静默 no-op",
+        )
     }
 
     override fun insert(messages: List<RawMessage>): InsertResult {

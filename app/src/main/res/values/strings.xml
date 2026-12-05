@@ -27,6 +27,9 @@
     <string name="reminder_value">提前 %1$d 分钟</string>
     <string name="dialog_reminder_title">提前多久提醒</string>
     <string name="reminder_updated">已更新提醒时间</string>
+    <string name="reminder_default_title">有一项承诺快到期了</string>
+    <string name="reminder_start_time">开始时间：%1$s</string>
+    <string name="reminder_open_detail">点击查看详情</string>
 
     <string name="section_messages">最近采集</string>
     <string name="stats_placeholder">今日 0 条 · 合计 0 条 · 丢弃 0 条</string>
@@ -35,10 +38,20 @@
 
     <string name="action_refresh">刷新</string>
     <string name="action_demo">演示模式</string>
-    <string name="toast_demo_loaded">已写入 3 条演示消息，去「待确认」看看</string>
+    <string name="toast_demo_loaded">已提交 3 条演示消息（重复内容会自动去重），去「待确认」看看</string>
     <string name="action_export">导出报告</string>
     <string name="action_paste">粘贴一条</string>
     <string name="action_clear">清空</string>
+    <string name="action_delete_event">删除</string>
+    <string name="dialog_delete_event_title">删除这条已排期承诺？</string>
+    <string name="dialog_delete_event_message">会同时删除系统日历里的事件与提醒，不可恢复。若已撤销日历权限，系统日历事件可能需要在系统日历中手动删除。</string>
+    <string name="dialog_delete_event_confirm">删除</string>
+    <string name="toast_event_deleted">已删除本地记录、系统日历事件与提醒</string>
+    <string name="toast_event_delete_missing">未找到这条记录（可能已被删除）</string>
+    <string name="action_privacy_off">遮挡原文：关</string>
+    <string name="action_privacy_on">遮挡原文：开</string>
+    <string name="toast_privacy_on">已遮挡最近消息原文（仅本页展示，数据不变）</string>
+    <string name="toast_privacy_off">已恢复显示原文</string>
 
     <string name="dialog_allowed_apps_title">选择要采集的应用</string>
     <string name="dialog_paste_title">粘贴一条消息</string>
@@ -46,13 +59,17 @@
     <string name="dialog_save">保存</string>
     <string name="dialog_cancel">取消</string>
     <string name="dialog_clear_title">清空全部原文？</string>
-    <string name="dialog_clear_message">将删除本地保存的全部原始消息，不可恢复。用于演示或交接前清理数据。</string>
+    <string name="dialog_clear_message">将删除本地保存的全部原始消息，不可恢复。注意：已抽取的承诺（含其中的原文引用）不会被删除，如需一并清除请在「待确认」页逐条删除。</string>
     <string name="dialog_clear_confirm">清空</string>
 
     <string name="export_chooser_title">导出自检报告</string>
     <string name="export_subject">应诺 · 采集自检报告</string>
+    <string name="dialog_export_title">分享自检报告？</string>
+    <string name="dialog_export_message">报告只含授权状态、计数与消息元数据（来源应用/时间/通道/正文长度），不含聊天原文、发送者与会话名。分享对象由你选择。</string>
+    <string name="dialog_export_confirm">分享报告</string>
     <string name="toast_saved">已保存</string>
     <string name="toast_nothing_to_save">内容为空或为占位文本，未保存</string>
+    <string name="toast_text_too_long">内容太长，请只保留需要处理的那条消息</string>
     <string name="toast_cleared">已清空</string>
     <string name="toast_export_failed">没有可用的分享应用</string>
     <string name="toast_no_settings_page">这台设备没有对应的设置页</string>
@@ -75,7 +92,10 @@
     <string name="tab_calendar">日历</string>
 
     <string name="confirm_title">待确认的承诺</string>
+    <string name="confirm_show_low_confidence">显示低置信候选（%1$d）</string>
+    <string name="confirm_hide_low_confidence">隐藏低置信候选（%1$d）</string>
     <string name="confirm_empty">还没有待确认的承诺。我在后台盯着聊天消息，一旦发现"谁答应了什么、什么时候"就会放到这里。</string>
+    <string name="confirm_empty_hidden_low">当前只显示建议项；还有 %1$d 条低置信候选，可点上方按钮展开。</string>
     <string name="confirm_action_confirm">确认并写入日历</string>
     <string name="confirm_action_ignore">忽略</string>
     <string name="confirm_action_delete">删除</string>
@@ -84,9 +104,25 @@
     <string name="toast_time_updated">时间已更新，请再次确认</string>
     <string name="toast_time_invalid">时间无效，请重选</string>
     <string name="confirm_needs_confirm_hint">这条还需要你核对时间或责任人</string>
+    <string name="confirm_confirmed_only_hint">已确认（这类事项不写入日历），可删除</string>
+    <string name="label_with_value">%1$s：%2$s</string>
     <string name="confirm_time_missing">时间待补充</string>
     <string name="confirm_time_vague">时间不确定：%1$s</string>
+    <string name="confirm_time_all_day">%1$s 全天</string>
     <string name="confirm_owner">责任人：%1$s</string>
+    <string name="owner_unknown">未识别</string>
+    <string name="confirm_confirmed_only">已确认（这类事项不写入日历）</string>
+    <string name="confirm_needs_time">这条的时间还没确定，请先补充时间</string>
+    <string name="dialog_conflict_title">时间冲突</string>
+    <string name="dialog_conflict_message">与「%1$s」的时间重叠。仍然写入日历吗？</string>
+    <string name="dialog_conflict_force">仍然写入</string>
+    <string-array name="confirm_duration_options">
+        <item>30 分钟</item>
+        <item>1 小时</item>
+        <item>2 小时</item>
+        <item>3 小时</item>
+        <item>全天</item>
+    </string-array>
     <string name="confirm_evidence">原文：%1$s</string>
     <string name="confirm_written">已写入日历</string>
     <string name="confirm_write_failed">写入失败：没有日历权限或没有可用日历</string>
@@ -97,9 +133,4 @@
     <string name="calendar_permission_hint">授予日历权限后可以查看与管理已写入的事件</string>
     <string name="calendar_action_grant">授予日历权限</string>
     <string name="calendar_event_range">%1$s — %2$s</string>
-
-    <string name="status_candidate">候选</string>
-    <string name="status_pending_confirm">待确认</string>
-    <string name="status_confirmed">已确认</string>
-    <string name="status_scheduled">已写入日历</string>
 </resources>

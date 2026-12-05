@@ -13,6 +13,16 @@
         android:text="@string/confirm_title"
         android:textAppearance="?attr/textAppearanceTitleMedium" />
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/buttonToggleLowConfidence"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:visibility="gone"
+        tools:text="显示低置信候选（2）"
+        tools:visibility="visible" />
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"

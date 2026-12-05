@@ -67,9 +67,12 @@ class CommitmentStore(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_PROCESSED")
-        onCreate(db)
+        // 数据安全底线：承诺是用户数据，升级必须写显式迁移（ALTER TABLE），禁止删表重建。
+        // 目前只有 v1，正常情况下不会走到这里；若未来改了 DB_VERSION 却没写迁移，
+        // 宁可让问题在开发/测试期立刻暴露，也不要静默清空用户的全部承诺。
+        throw IllegalStateException(
+            "缺少 v$oldVersion → v$newVersion 的数据库迁移：请实现显式迁移，而不是删表重建",
+        )
     }
 
     /** 插入或更新；返回 true 表示新插入。更新时保留已写入的日历事件 ID。 */
@@ -129,6 +132,15 @@ class CommitmentStore(context: Context) :
         }
         writableDatabase.insertWithOnConflict(TABLE_PROCESSED, null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
+
+    /**
+     * 清理过旧的「已处理消息」标记，返回删除条数。
+     *
+     * 原文超过保留天数会被删除，对应标记留着也没有意义（旧通知重投时本来就会被时效窗口拦掉），
+     * 但 `processed_messages` 旧实现只增不减，长期使用会无界增长。
+     */
+    fun purgeProcessedBefore(cutoffMillis: Long): Int =
+        writableDatabase.delete(TABLE_PROCESSED, "processed_at < ?", arrayOf(cutoffMillis.toString()))
 
     fun clearAll() {
         writableDatabase.delete(TABLE, null, null)

@@ -45,6 +45,10 @@
       "type": ["string", "null"],
       "description": "归一化后的结束时间；瞬时截止点可与 timeStart 相同"
     },
+    "receivedAt": {
+      "type": ["string", "null"],
+      "description": "消息接收时间（ISO 本地时间，如 2026-11-20T10:00:00），作为相对时间解析的基准；缺省时评测/预测工具需用 --base-time 指定"
+    },
     "needsConfirm": {
       "type": "boolean",
       "description": "标注员认为这句需要用户确认（模糊、指代不明）",

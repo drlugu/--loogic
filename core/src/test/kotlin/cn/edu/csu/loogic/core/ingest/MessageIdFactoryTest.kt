@@ -1,5 +1,6 @@
 package cn.edu.csu.loogic.core.ingest
 
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -50,6 +51,21 @@ class MessageIdFactoryTest {
         val id = MessageIdFactory.forMessage("com.tencent.mm", "conv", null, "周五见", now)
         assertEquals(64, id.length)
         assertTrue(id.all { it in "0123456789abcdef" })
+    }
+
+    @Test
+    fun `时间桶只依赖绝对毫秒 与默认时区无关`() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            val utc = MessageIdFactory.forMessage("com.tencent.mm", "conv", "张三", "周五见", now)
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))
+            val shanghai = MessageIdFactory.forMessage("com.tencent.mm", "conv", "张三", "周五见", now)
+
+            assertEquals("消息 ID 不应受设备时区影响", utc, shanghai)
+        } finally {
+            TimeZone.setDefault(original)
+        }
     }
 
     @Test

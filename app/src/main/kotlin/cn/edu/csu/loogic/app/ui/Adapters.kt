@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.edu.csu.loogic.app.R
 import cn.edu.csu.loogic.app.databinding.ItemCommitmentBinding
+import cn.edu.csu.loogic.core.calendar.CalendarEventSpec
 import cn.edu.csu.loogic.core.commitment.Commitment
 import cn.edu.csu.loogic.core.commitment.CommitmentStatus
 import cn.edu.csu.loogic.core.commitment.Owner
@@ -32,17 +33,29 @@ class CommitmentAdapter(
         fun bind(commitment: Commitment) {
             val context = binding.root.context
             binding.textWhat.text = commitment.what
-            binding.textTime.text = TimeFormatter.describe(commitment.time)
+            binding.textTime.text = TimeFormatter.describe(context, commitment.time)
             binding.textOwner.text = context.getString(
                 R.string.confirm_owner,
-                commitment.owner.displayName ?: "未识别",
+                commitment.owner.displayName ?: context.getString(R.string.owner_unknown),
             )
             binding.textEvidence.text = context.getString(R.string.confirm_evidence, commitment.evidence.quote)
 
             val needsAttention = commitment.needsConfirm ||
                 commitment.status == CommitmentStatus.PENDING_CONFIRM
-            binding.textHint.visibility = if (needsAttention) android.view.View.VISIBLE else android.view.View.GONE
-            binding.buttonConfirm.isEnabled = commitment.status != CommitmentStatus.SCHEDULED
+            // 截止型/点事件确认后是 CONFIRMED 但不写日历：要让它继续可见并标明状态，
+            // 否则用户确认后数据从界面"消失"（T-53 记录的产品缺口）。
+            val confirmedOnly = commitment.status == CommitmentStatus.CONFIRMED
+            binding.textHint.visibility =
+                if (needsAttention || confirmedOnly) android.view.View.VISIBLE else android.view.View.GONE
+            when {
+                confirmedOnly -> binding.textHint.text = context.getString(R.string.confirm_confirmed_only_hint)
+                needsAttention -> binding.textHint.text = context.getString(R.string.confirm_needs_confirm_hint)
+            }
+            binding.buttonConfirm.isEnabled = commitment.status == CommitmentStatus.PENDING_CONFIRM ||
+                commitment.status == CommitmentStatus.CANDIDATE
+            // 已确认（不写日历）的条目不允许改时间/忽略（状态机不接受），但可以删除。
+            binding.buttonEditTime.isEnabled = !confirmedOnly
+            binding.buttonIgnore.isEnabled = !confirmedOnly
 
             binding.buttonConfirm.setOnClickListener { onConfirm(commitment) }
             binding.buttonEditTime.setOnClickListener { onEditTime(commitment) }
@@ -62,20 +75,22 @@ class CommitmentAdapter(
     }
 }
 
-/** 日历列表：展示已写入日历的事件。 */
-class CalendarEventAdapter : ListAdapter<cn.edu.csu.loogic.core.calendar.CalendarEventSpec, CalendarEventAdapter.Holder>(EVENT_DIFF) {
+/** 日历列表：展示已写入日历的事件，可删除（同时清理本地记录、日历事件与提醒）。 */
+class CalendarEventAdapter(
+    private val onDelete: (CalendarEventSpec) -> Unit = {},
+) : ListAdapter<CalendarEventSpec, CalendarEventAdapter.Holder>(EVENT_DIFF) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
         Holder(cn.edu.csu.loogic.app.databinding.ItemCalendarEventBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(getItem(position), onDelete)
     }
 
     class Holder(private val binding: cn.edu.csu.loogic.app.databinding.ItemCalendarEventBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(spec: cn.edu.csu.loogic.core.calendar.CalendarEventSpec) {
+        fun bind(spec: CalendarEventSpec, onDelete: (CalendarEventSpec) -> Unit) {
             val zone = java.time.ZoneId.of(spec.timeZone)
             binding.textTitle.text = spec.title
             binding.textRange.text = binding.root.context.getString(
@@ -84,19 +99,20 @@ class CalendarEventAdapter : ListAdapter<cn.edu.csu.loogic.core.calendar.Calenda
                 TimeFormatter.format(spec.endMillis, zone),
             )
             binding.textZone.text = spec.timeZone
+            binding.buttonDeleteEvent.setOnClickListener { onDelete(spec) }
         }
     }
 
     private companion object {
-        val EVENT_DIFF = object : DiffUtil.ItemCallback<cn.edu.csu.loogic.core.calendar.CalendarEventSpec>() {
+        val EVENT_DIFF = object : DiffUtil.ItemCallback<CalendarEventSpec>() {
             override fun areItemsTheSame(
-                oldItem: cn.edu.csu.loogic.core.calendar.CalendarEventSpec,
-                newItem: cn.edu.csu.loogic.core.calendar.CalendarEventSpec,
+                oldItem: CalendarEventSpec,
+                newItem: CalendarEventSpec,
             ): Boolean = oldItem.commitmentId == newItem.commitmentId
 
             override fun areContentsTheSame(
-                oldItem: cn.edu.csu.loogic.core.calendar.CalendarEventSpec,
-                newItem: cn.edu.csu.loogic.core.calendar.CalendarEventSpec,
+                oldItem: CalendarEventSpec,
+                newItem: CalendarEventSpec,
             ): Boolean = oldItem == newItem
         }
     }

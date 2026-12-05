@@ -8,6 +8,7 @@ import cn.edu.csu.loogic.ingest.data.SqliteRawMessageStore
 
 /** 采集子系统的装配结果。 */
 class IngestContainer(
+    internal val appContext: Context,
     val settings: IngestSettings,
     val repository: IngestRepository,
 )
@@ -25,9 +26,18 @@ object IngestRuntime {
     private var container: IngestContainer? = null
 
     fun get(context: Context): IngestContainer {
-        container?.let { return it }
+        val appContext = context.applicationContext
+        // 生产环境 applicationContext 稳定；测试/进程重建时若上下文变了，必须换新容器，
+        // 否则会对着已失效的 Context 访问旧数据库目录。
+        container?.let { current -> if (current.appContext === appContext) return current }
         return synchronized(this) {
-            container ?: create(context.applicationContext).also { container = it }
+            val current = container
+            if (current != null && current.appContext === appContext) {
+                current
+            } else {
+                current?.repository?.shutdown()
+                create(appContext).also { container = it }
+            }
         }
     }
 
@@ -46,6 +56,6 @@ object IngestRuntime {
             settings = settings,
             ownPackage = context.packageName,
         )
-        return IngestContainer(settings = settings, repository = repository)
+        return IngestContainer(appContext = context, settings = settings, repository = repository)
     }
 }

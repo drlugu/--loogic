@@ -48,6 +48,13 @@ class DateRuleNormalizer : TimeNormalizer {
                 reason = ParseReason.MISSING_YEAR,
             )
 
+            is DateRules.Scan.Ambiguous -> unresolved(
+                raw = originalSlice(first, text),
+                baseMillis = receivedAtMillis,
+                zoneId = zoneId,
+                reason = first.reason,
+            )
+
             is DateRules.Scan.Valid -> resolve(
                 hit = first,
                 scanCount = scans.size,

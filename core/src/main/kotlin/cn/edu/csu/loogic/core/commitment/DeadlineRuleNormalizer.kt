@@ -309,6 +309,7 @@ class DeadlineRuleNormalizer : TimeNormalizer {
             is DateRules.Scan.Valid -> return DateResolution.Ok(first.date, first.index, first.raw.length)
             is DateRules.Scan.MissingYear -> return DateResolution.Failed(ParseReason.MISSING_YEAR)
             is DateRules.Scan.Invalid -> return DateResolution.Failed(ParseReason.INVALID_INPUT)
+            is DateRules.Scan.Ambiguous -> return DateResolution.Failed(first.reason)
             null -> Unit
         }
 

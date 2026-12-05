@@ -95,6 +95,23 @@ class RuleBasedExtractorTest {
     }
 
     @Test
+    fun `答复也是动作线索`() {
+        // T-24 评测暴露：「答复」不在线索词表里导致「我三天内给你答复」漏抽
+        val output = extract("我三天内给你答复")
+
+        assertEquals(1, output.items.size)
+        assertTrue(output.items.single().what.contains("答复"))
+    }
+
+    @Test
+    fun `问号作为分句符时整句仍是问句`() {
+        // 分句会把问号切掉，段尾文本看起来像陈述句；T-24 修复后必须按段尾问号判问句
+        assertEquals(0, extract("这周日一起吃个饭？").items.size)
+        assertEquals(0, extract("明天能交？").items.size)
+        assertEquals(0, extract("明天能交?").items.size)
+    }
+
+    @Test
     fun `无时间但有动作 产出待确认事项`() {
         val text = "记得带伞"
 
@@ -131,6 +148,16 @@ class RuleBasedExtractorTest {
     }
 
     @Test
+    fun `句首第一人称即使出现你也是我方承诺`() {
+        // 「我给你答复」是我答应你：方向 ME、责任人是我（旧实现见"你"就判 OTHER）
+        val output = extract("我三天内给你答复")
+
+        assertEquals(1, output.items.size)
+        assertEquals(CommitmentDirection.ME, output.items.single().direction)
+        assertEquals(Owner.Self, output.items.single().owner)
+    }
+
+    @Test
     fun `尽快类表达交给解析器判为模糊`() {
         val text = "尽快完成报告"
 
@@ -157,5 +184,34 @@ class RuleBasedExtractorTest {
 
         assertEquals(1, output.timeSpans.size)
         assertEquals("明天下午三点", output.timeSpans.single().timeText)
+    }
+
+    @Test
+    fun `周几加时刻能端到端解析`() {
+        // base = 2026-11-20（周五）10:00；下周三 = 2026-11-25
+        val result = pipeline().process(message("下周三下午三点开会"), nowMillis).completed()
+
+        assertEquals(1, result.commitments.size)
+        assertEquals("开会", result.commitments.single().what)
+        assertEquals(TimePrecision.HOUR, result.commitments.single().time?.precision)
+        assertEquals(millis(2026, 11, 25, 15), result.commitments.single().time?.startMillis)
+        assertEquals(millis(2026, 11, 25, 16), result.commitments.single().time?.endMillis)
+    }
+
+    @Test
+    fun `请求类句子当前仍作为候选产出（评测口径差异 待决）`() {
+        // 标注口径（docs/标注与评测.md）判「请求」不算承诺，但抽取器当前是候选生成器，会产出候选；
+        // 因此合成评测里这类样本记为 FP。若后续加保守过滤，本测试与文档 6.4 需同步修改。
+        val output = extract("你上次说的那个链接发我一下")
+
+        assertEquals(1, output.items.size)
+    }
+
+    @Test
+    fun `提醒类句子当前仍作为候选产出（评测口径差异 待决）`() {
+        // 同 6.4：「记得带电脑」是提醒，严格标注不算承诺；当前候选择策略仍会产出。
+        val output = extract("明天9点开会记得带电脑")
+
+        assertEquals(1, output.items.size)
     }
 }

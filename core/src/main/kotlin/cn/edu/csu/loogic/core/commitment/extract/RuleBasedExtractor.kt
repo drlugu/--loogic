@@ -50,7 +50,7 @@ class RuleBasedExtractor(
             val cleaned = cleanWhat(raw)
             if (cleaned.isEmpty()) return@forEach
             if (!containsCue(cleaned) && !containsModal(normalized.substring(segment.start, segment.endExclusive))) return@forEach
-            if (isQuestion(normalized.substring(segment.start, segment.endExclusive))) return@forEach
+            if (isQuestion(normalized, segment)) return@forEach
 
             val (direction, owner) = directionOf(normalized.substring(segment.start, segment.endExclusive), input.sender)
             items += ItemDraft(
@@ -123,15 +123,37 @@ class RuleBasedExtractor(
     private fun isQuestion(text: String): Boolean =
         text.trimEnd().endsWith("吗") || text.contains("？") || text.contains("?")
 
-    private fun directionOf(segment: String, sender: String?): Pair<CommitmentDirection, Owner> =
-        when {
-            segment.contains("你") || segment.contains("您") ->
-                CommitmentDirection.OTHER to Owner.Person(sender ?: "对方")
-            else -> CommitmentDirection.ME to Owner.Self
+    /**
+     * 问句判断：分句时问号被当成分隔符切掉了，所以除看段内文本外，
+     * 还要看紧跟在段末尾的那个字符是不是问号（例如「这周日一起吃个饭？」）。
+     */
+    private fun isQuestion(normalized: String, segment: Segment): Boolean {
+        if (isQuestion(normalized.substring(segment.start, segment.endExclusive))) return true
+        return segment.endExclusive < normalized.length && normalized[segment.endExclusive] in QUESTION_MARKS
+    }
+
+    private fun directionOf(segment: String, sender: String?): Pair<CommitmentDirection, Owner> {
+        val text = segment.trim()
+        // 句首是第一人称（我/我们/咱们）时，即使句中出现"你"（如"我给你答复"），
+        // 也是"我答应你"，责任人仍是我；不能因为看到"你"就判成对方承诺。
+        if (SELF_SUBJECT_PREFIXES.any { text.startsWith(it) }) {
+            return CommitmentDirection.ME to Owner.Self
         }
+        return if (text.contains("你") || text.contains("您")) {
+            CommitmentDirection.OTHER to Owner.Person(sender ?: "对方")
+        } else {
+            CommitmentDirection.ME to Owner.Self
+        }
+    }
 
     companion object {
         private val SEGMENT_DELIMITERS = setOf('。', '；', '！', '？', '\n', '\r', '，', ',', '、', ';')
+
+        /** 分句分隔符里的问号（全角/半角）。 */
+        private val QUESTION_MARKS = setOf('？', '?')
+
+        /** 句首第一人称：出现"你"也仍是我方承诺。 */
+        private val SELF_SUBJECT_PREFIXES = listOf("我们", "咱们", "我")
 
         private val LEADING_FILLER = Regex(
             "^(?:我们|咱们|大家|你|您|我|他|她|记得|别忘了|别忘|要|需要|得|请|帮忙|帮我|帮|把|将|麻烦|还得|还要|先|再|就|那|麻烦你|到时候|到时候记得)+",
@@ -141,7 +163,7 @@ class RuleBasedExtractor(
         /** 动作性线索词：出现任一即认为该段在描述"要做的事"。 */
         val DEFAULT_CUES: List<String> = listOf(
             "交", "提交", "发", "发送", "完成", "准备", "做", "写", "整理", "开会", "评审",
-            "参加", "见", "约", "回复", "确认", "带", "买", "还", "提醒", "安排", "负责",
+            "参加", "见", "约", "回复", "答复", "确认", "带", "买", "还", "提醒", "安排", "负责",
             "处理", "检查", "更新", "汇报", "报", "上传", "下载", "打印", "签字", "对接",
             "联系", "通知", "补充", "修改", "复盘", "交付", "验收", "面谈", "讨论",
             "吃饭", "吃", "见", "拿", "取", "寄", "送",

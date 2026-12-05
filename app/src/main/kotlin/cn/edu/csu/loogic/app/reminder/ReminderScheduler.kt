@@ -81,7 +81,6 @@ class ReminderScheduler(private val context: Context) {
         const val EXTRA_START = "extra_start"
 
         fun ensureChannel(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             if (manager.getNotificationChannel(CHANNEL_ID) != null) return
             val channel = NotificationChannel(
@@ -101,7 +100,8 @@ class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val commitmentId = intent.getStringExtra(ReminderScheduler.EXTRA_COMMITMENT_ID) ?: return
-        val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "有一项承诺快到期了"
+        val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE)
+            ?: context.getString(R.string.reminder_default_title)
         val start = intent.getLongExtra(ReminderScheduler.EXTRA_START, 0L)
 
         ReminderScheduler.ensureChannel(context)
@@ -123,9 +123,12 @@ class ReminderReceiver : BroadcastReceiver() {
         )
 
         val text = if (start > 0L) {
-            "开始时间：${android.text.format.DateFormat.format("MM-dd HH:mm", start)}"
+            context.getString(
+                R.string.reminder_start_time,
+                android.text.format.DateFormat.format("MM-dd HH:mm", start),
+            )
         } else {
-            "点击查看详情"
+            context.getString(R.string.reminder_open_detail)
         }
 
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)

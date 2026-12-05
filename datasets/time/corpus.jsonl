@@ -14,7 +14,7 @@
 {"id":"t11","text":"今天有事","receivedAtMillis":1795140000000,"zoneId":"Asia/Shanghai","expect":{"status":"RESOLVED","precision":"DAY","deadline":false,"start":"2026-11-20T00:00","end":"2026-11-21T00:00","confirm":false}}
 {"id":"t12","text":"11月23日","receivedAtMillis":1795140000000,"zoneId":"Asia/Shanghai","expect":{"status":"VAGUE","reason":"MISSING_YEAR","confirm":true}}
 {"id":"t13","text":"2026年13月45日","receivedAtMillis":1795140000000,"zoneId":"Asia/Shanghai","expect":{"status":"VAGUE","reason":"INVALID_INPUT","confirm":true}}
-{"id":"t14","text":"周五9点开会","receivedAtMillis":1795140000000,"zoneId":"Asia/Shanghai","expect":{"status":"VAGUE","reason":"UNSUPPORTED_FORMAT","confirm":true}}
+{"id":"t14","text":"周五9点开会","receivedAtMillis":1795140000000,"zoneId":"Asia/Shanghai","expect":{"status":"RESOLVED","precision":"HOUR","deadline":false,"start":"2026-11-20T09:00","end":"2026-11-20T10:00","confirm":false}}
 {"id":"t15","text":"上午九点","receivedAtMillis":1795140000000,"zoneId":"Asia/Shanghai","expect":{"status":"VAGUE","reason":"MISSING_DATE","confirm":true}}
 {"id":"t16","text":"明天25:90","receivedAtMillis":1795140000000,"zoneId":"Asia/Shanghai","expect":{"status":"VAGUE","reason":"INVALID_INPUT","confirm":true}}
 {"id":"t17","text":"明天三点半","receivedAtMillis":1795140000000,"zoneId":"Asia/Shanghai","expect":{"status":"VAGUE","reason":"UNSUPPORTED_FORMAT","confirm":true}}

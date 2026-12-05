@@ -38,6 +38,21 @@ jobs:
       - name: 单元测试
         run: ./gradlew test --stacktrace
 
+      - name: 构建 Debug APK（供材料 APK 大小校验）
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: 材料一致性（数字/项目名/作废描述/APK 大小）
+        run: python3 tools/check-materials.py
+
+      - name: 文档一致性（数字/CI 文件引用/相对链接）
+        run: python3 tools/check-docs.py
+
+      - name: 资源死代码检查（字符串/尺寸/颜色未引用）
+        run: python3 tools/check-unused-strings.py
+
+      - name: 标注骨架工具自检
+        run: python3 tools/export-labeling-skeleton.py --self-test
+
       - name: 静态检查
         run: ./gradlew lintDebug --stacktrace
 
@@ -45,12 +60,14 @@ jobs:
         run: |
           ./gradlew :tools:evaluator:run --args="--labels datasets/labeling/sample-labels.jsonl --predictions datasets/labeling/sample-predictions.jsonl --out reports/eval-sample.md --min-f1 0.7"
 
+      - name: 预测导出与评测闭环（规则抽取器）
+        run: |
+          ./gradlew :tools:evaluator:runPredictor --args="--labels datasets/labeling/sample-labels.jsonl --out reports/predictions-sample.jsonl"
+          ./gradlew :tools:evaluator:run --args="--labels datasets/labeling/sample-labels.jsonl --predictions reports/predictions-sample.jsonl --out reports/eval-sample-from-rules.md"
+
       - name: 时间解析评测（合成语料）
         run: |
           ./gradlew :tools:timebench:run --args="--corpus datasets/time/corpus.jsonl --out reports/time-bench.md"
-
-      - name: 构建 Debug APK
-        run: ./gradlew assembleDebug --stacktrace
 
       - name: 上传报告
         if: always()

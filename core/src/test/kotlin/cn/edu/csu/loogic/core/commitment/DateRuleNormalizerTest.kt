@@ -145,13 +145,26 @@ class DateRuleNormalizerTest {
     }
 
     @Test
-    fun `星期表达暂时不解析`() {
-        listOf("周五开会", "下周五见", "这周三").forEach { text ->
-            val result = normalizer.parse(text, base, zoneId)
-            assertEquals("应回退：$text", TimePrecision.VAGUE, result.expr.precision)
-            assertEquals("应回退：$text", ParseReason.UNSUPPORTED_FORMAT, result.reason)
-            assertTrue(result.needsConfirmation)
-        }
+    fun `周几表达解析为当天整天窗口`() {
+        // base = 2026-11-20（周五）
+        val friday = normalizer.parse("周五开会", base, zoneId)
+        assertEquals(TimePrecision.DAY, friday.expr.precision)
+        assertEquals(millisOf(LocalDate.of(2026, 11, 20)), friday.expr.startMillis)
+        assertEquals(millisOf(LocalDate.of(2026, 11, 21)), friday.expr.endMillis)
+        assertNull(friday.reason)
+
+        val nextFriday = normalizer.parse("下周五见", base, zoneId)
+        assertEquals(millisOf(LocalDate.of(2026, 11, 27)), nextFriday.expr.startMillis)
+        assertEquals(millisOf(LocalDate.of(2026, 11, 28)), nextFriday.expr.endMillis)
+    }
+
+    @Test
+    fun `已经过去的周几不猜 给出歧义原因`() {
+        // base 是周五，本周三已过去
+        val past = normalizer.parse("这周三", base, zoneId)
+        assertEquals(TimePrecision.VAGUE, past.expr.precision)
+        assertEquals(ParseReason.AMBIGUOUS_WEEK, past.reason)
+        assertTrue(past.needsConfirmation)
     }
 
     @Test
@@ -162,7 +175,9 @@ class DateRuleNormalizerTest {
 
     @Test
     fun `时刻与截止属于后续阶段 暂不解析`() {
-        listOf("上午九点开会", "下午3点", "周五前交报告", "三天内完成").forEach { text ->
+        // 注意：「周五前交报告」不在此列表——P1 只认日期的解析器会把「周五」当日期；
+        // 截止优先由 CompositeTimeNormalizer（DeadlineRuleNormalizer）保证，见 CompositeTimeNormalizerTest。
+        listOf("上午九点开会", "下午3点", "三天内完成").forEach { text ->
             val result = normalizer.parse(text, base, zoneId)
             assertEquals("应回退：$text", TimePrecision.VAGUE, result.expr.precision)
             assertTrue("应标记需确认：$text", result.needsConfirmation)

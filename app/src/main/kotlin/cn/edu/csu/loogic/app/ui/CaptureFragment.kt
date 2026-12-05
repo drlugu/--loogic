@@ -16,6 +16,7 @@ import cn.edu.csu.loogic.app.MessageAdapter
 import cn.edu.csu.loogic.app.R
 import cn.edu.csu.loogic.app.data.AppPreferences
 import cn.edu.csu.loogic.app.data.CommitmentRepository
+import cn.edu.csu.loogic.app.data.UserInputPolicy
 import cn.edu.csu.loogic.app.databinding.DialogInputBinding
 import cn.edu.csu.loogic.app.databinding.FragmentCaptureBinding
 import cn.edu.csu.loogic.core.ingest.RejectReason
@@ -65,6 +66,7 @@ class CaptureFragment : Fragment() {
         renderAllowedApps()
         renderTimeZone()
         renderReminder()
+        renderPrivacy()
         container.repository.refresh()
     }
 
@@ -90,6 +92,7 @@ class CaptureFragment : Fragment() {
         binding.buttonAllowedApps.setOnClickListener { showAllowedAppsDialog() }
         binding.buttonTimeZone.setOnClickListener { showTimeZoneDialog() }
         binding.buttonReminder.setOnClickListener { showReminderDialog() }
+        binding.buttonPrivacy.setOnClickListener { togglePrivacy() }
         binding.buttonDemo.setOnClickListener { loadDemo() }
         binding.buttonRefresh.setOnClickListener { container.repository.refresh() }
         binding.buttonPaste.setOnClickListener { showPasteDialog() }
@@ -108,7 +111,7 @@ class CaptureFragment : Fragment() {
                 container.repository.state.collect { state ->
                     latestState = state
                     render(state)
-                    // 新消息进入待确认
+                    // 新消息进入待确认；仓库内部有串行化 + 内存去重，重复投喂同一批消息不会重复跑管线
                     if (state.recent.isNotEmpty()) commitments.process(state.recent)
                 }
             }
@@ -116,6 +119,7 @@ class CaptureFragment : Fragment() {
     }
 
     private fun render(state: IngestState) {
+        adapter.hideText = preferences.hideMessageText()
         adapter.submitList(state.recent)
 
         binding.textEmpty.visibility = if (state.recent.isEmpty()) View.VISIBLE else View.GONE
@@ -186,8 +190,26 @@ class CaptureFragment : Fragment() {
     }
 
     private fun renderReminder() {
-        binding.textReminder.text =
-            "${getString(R.string.label_reminder)}：" + getString(R.string.reminder_value, preferences.reminderMinutes())
+        binding.textReminder.text = getString(
+            R.string.label_with_value,
+            getString(R.string.label_reminder),
+            getString(R.string.reminder_value, preferences.reminderMinutes()),
+        )
+    }
+
+    private fun renderPrivacy() {
+        val hidden = preferences.hideMessageText()
+        binding.buttonPrivacy.text = getString(
+            if (hidden) R.string.action_privacy_on else R.string.action_privacy_off,
+        )
+        adapter.hideText = hidden
+    }
+
+    private fun togglePrivacy() {
+        val next = !preferences.hideMessageText()
+        preferences.setHideMessageText(next)
+        renderPrivacy()
+        showMessage(getString(if (next) R.string.toast_privacy_on else R.string.toast_privacy_off))
     }
 
     private fun showReminderDialog() {
@@ -200,6 +222,8 @@ class CaptureFragment : Fragment() {
             .setTitle(R.string.dialog_reminder_title)
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 preferences.setReminderMinutes(options[which])
+                // 已排期的闹钟仍按旧提前量，重排一次保持一致
+                commitments.rescheduleReminders()
                 renderReminder()
                 showMessage(getString(R.string.reminder_updated))
                 dialog.dismiss()
@@ -216,7 +240,11 @@ class CaptureFragment : Fragment() {
         } else {
             getString(R.string.timezone_override, override)
         }
-        binding.textTimeZone.text = "${getString(R.string.label_time_zone)}：$value"
+        binding.textTimeZone.text = getString(
+            R.string.label_with_value,
+            getString(R.string.label_time_zone),
+            value,
+        )
     }
 
     private fun showTimeZoneDialog() {
@@ -279,6 +307,8 @@ class CaptureFragment : Fragment() {
                 val text = dialogBinding.inputText.text?.toString().orEmpty()
                 when {
                     text.isBlank() -> showMessage(getString(R.string.toast_nothing_to_save))
+                    UserInputPolicy.exceedsLimit(text) ->
+                        showMessage(getString(R.string.toast_text_too_long))
                     else -> {
                         container.repository.ingestUserProvided(text)
                         showMessage(getString(R.string.toast_saved))
@@ -297,6 +327,16 @@ class CaptureFragment : Fragment() {
     }.getOrNull()
 
     private fun exportReport() {
+        // 报告会经系统分享交给其他应用：先明确告知内容范围，由用户确认后再分享
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.dialog_export_title)
+            .setMessage(R.string.dialog_export_message)
+            .setPositiveButton(R.string.dialog_export_confirm) { _, _ -> shareReport() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun shareReport() {
         val context = requireContext()
         val report = DiagnosticsReport.build(context, latestState, container.settings)
         val intent = Intent(Intent.ACTION_SEND).apply {

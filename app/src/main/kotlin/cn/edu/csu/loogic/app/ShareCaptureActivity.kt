@@ -3,6 +3,7 @@ package cn.edu.csu.loogic.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import cn.edu.csu.loogic.app.data.UserInputPolicy
 import cn.edu.csu.loogic.app.databinding.ActivityShareCaptureBinding
 import cn.edu.csu.loogic.core.model.IngestChannel
 import cn.edu.csu.loogic.ingest.IngestRuntime
@@ -31,6 +32,10 @@ class ShareCaptureActivity : AppCompatActivity() {
             val text = binding.editSharedText.text?.toString().orEmpty()
             if (text.isBlank()) {
                 android.widget.Toast.makeText(this, R.string.toast_nothing_to_save, android.widget.Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (UserInputPolicy.exceedsLimit(text)) {
+                android.widget.Toast.makeText(this, R.string.toast_text_too_long, android.widget.Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             IngestRuntime.get(applicationContext).repository.ingestUserProvided(

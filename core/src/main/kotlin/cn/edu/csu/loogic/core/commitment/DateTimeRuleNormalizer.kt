@@ -62,6 +62,13 @@ class DateTimeRuleNormalizer(
                 reason = ParseReason.MISSING_YEAR,
             )
 
+            is DateRules.Scan.Ambiguous -> return unresolved(
+                raw = originalSlice(firstDate, text),
+                baseMillis = receivedAtMillis,
+                zoneId = zoneId,
+                reason = firstDate.reason,
+            )
+
             null -> {
                 val reason = if (DateRules.hasWeekExpression(normalized)) {
                     DateRules.reasonForUnresolved(normalized)

@@ -5,15 +5,21 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import cn.edu.csu.loogic.app.data.MessagePrivacy
 import cn.edu.csu.loogic.app.databinding.ItemMessageBinding
 import cn.edu.csu.loogic.core.model.RawMessage
 import cn.edu.csu.loogic.ingest.data.KnownChatApps
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** 自检页的消息列表。只负责显示，不做任何判断。 */
 class MessageAdapter : ListAdapter<RawMessage, MessageAdapter.MessageViewHolder>(DIFF) {
+
+    /** 是否遮挡原文（截图/演示场景）；切换后立即重绘已显示条目。 */
+    var hideText: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+        }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MessageViewHolder {
         val binding = ItemMessageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
@@ -21,23 +27,26 @@ class MessageAdapter : ListAdapter<RawMessage, MessageAdapter.MessageViewHolder>
     }
 
     override fun onBindViewHolder(holder: MessageViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(getItem(position), hideText)
     }
 
     class MessageViewHolder(
         private val binding: ItemMessageBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(message: RawMessage) {
+        fun bind(message: RawMessage, hideText: Boolean) {
             val context = binding.root.context
 
             binding.textSource.text = KnownChatApps.labelOf(message.sourcePackage)
-            binding.textTime.text = TIME_FORMATTER.format(Instant.ofEpochMilli(message.receivedAtMillis))
-            binding.textConversation.text = message.conversationTitle
-            binding.textBody.text = message.text
+            binding.textTime.text = MessageTimeFormatter.format(message.receivedAtMillis)
+            binding.textConversation.text = MessagePrivacy.conversationTitle(message.conversationTitle, hideText)
+            binding.textBody.text = MessagePrivacy.preview(message.text, hideText)
 
-            val sender = message.sender ?: context.getString(R.string.message_unknown_sender)
-            binding.textSender.text = sender
+            binding.textSender.text = MessagePrivacy.sender(
+                message.sender,
+                hideText,
+                context.getString(R.string.message_unknown_sender),
+            )
 
             binding.textChannel.text = context.getString(
                 R.string.message_confidence,
@@ -52,9 +61,6 @@ class MessageAdapter : ListAdapter<RawMessage, MessageAdapter.MessageViewHolder>
     }
 
     private companion object {
-        val TIME_FORMATTER: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
-
         val DIFF = object : DiffUtil.ItemCallback<RawMessage>() {
             override fun areItemsTheSame(oldItem: RawMessage, newItem: RawMessage): Boolean =
                 oldItem.id == newItem.id
