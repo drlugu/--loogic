@@ -20,7 +20,7 @@ data class IngestState(
     val rejectCounts: Map<RejectReason, Int> = emptyMap(),
     /** 最近消息在各通道的分布。 */
     val channelCounts: Map<IngestChannel, Int> = emptyMap(),
-    /** 最后一次收到通知的时间。 */
+    /** 最近一条**成功入库**消息的时间；刷新/丢弃不更新，清空后为 null。 */
     val lastEventAtMillis: Long? = null,
     /** 最后一条被丢弃的原因，方便一眼看出当前卡在哪。 */
     val lastRejection: IngestRejection? = null,

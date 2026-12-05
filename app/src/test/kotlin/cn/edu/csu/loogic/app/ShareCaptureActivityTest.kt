@@ -55,6 +55,16 @@ class ShareCaptureActivityTest {
         return Robolectric.buildActivity(ShareCaptureActivity::class.java, intent).setup().get()
     }
 
+    /** 按 CharSequence 写入 EXTRA_TEXT：其他应用可能放 SpannedString/HTML 等，不止 String。 */
+    private fun launchWithRawExtra(extra: CharSequence?): ShareCaptureActivity {
+        val intent = Intent(application, ShareCaptureActivity::class.java).apply {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            extra?.let { putExtra(Intent.EXTRA_TEXT, it) }
+        }
+        return Robolectric.buildActivity(ShareCaptureActivity::class.java, intent).setup().get()
+    }
+
     private fun awaitUntil(label: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
@@ -97,6 +107,21 @@ class ShareCaptureActivityTest {
         assertEquals(application.getString(R.string.share_source_title), saved.conversationTitle)
         assertTrue(activity.isFinishing)
         assertEquals(application.getString(R.string.toast_saved), ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `CharSequence 类型的分享文本也能读入并保存`() {
+        // 部分应用（如浏览器、编辑器）把 EXTRA_TEXT 放成 SpannedString，而不是 String：
+        // 用 getStringExtra 会因类型转换失败拿到 null，导致分享页空白、内容静默丢失。
+        val activity = launchWithRawExtra(android.text.SpannableString("明天下午三点开会，记得带材料"))
+        val edit = activity.findViewById<android.widget.EditText>(R.id.editSharedText)
+        assertEquals("明天下午三点开会，记得带材料", edit.text.toString())
+
+        activity.findViewById<Button>(R.id.buttonSave).performClick()
+
+        awaitUntil("CharSequence 分享内容入库") {
+            runtime.repository.state.value.recent.any { it.text == "明天下午三点开会，记得带材料" }
+        }
     }
 
     @Test

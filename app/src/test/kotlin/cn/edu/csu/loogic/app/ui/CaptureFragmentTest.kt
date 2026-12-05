@@ -159,6 +159,11 @@ class CaptureFragmentTest {
 
         awaitUntil("原文清空") { runtime.repository.state.value.totalCount == 0 }
         assertTrue(runtime.repository.state.value.recent.isEmpty())
+        // 清空是异步任务：提示必须等真正清空后才出现（T-89）
+        awaitUntil("清空完成后才提示") {
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast() ==
+                application.getString(R.string.toast_cleared)
+        }
     }
 
     @Test

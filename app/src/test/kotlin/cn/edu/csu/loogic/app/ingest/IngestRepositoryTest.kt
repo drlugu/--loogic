@@ -10,7 +10,9 @@ import cn.edu.csu.loogic.core.store.InsertResult
 import cn.edu.csu.loogic.core.store.RawMessageStore
 import cn.edu.csu.loogic.ingest.data.IngestRepository
 import cn.edu.csu.loogic.ingest.data.IngestSettings
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -174,7 +176,59 @@ class IngestRepositoryTest {
         repository.ingest(payload())
 
         awaitUntil("过期原文被顺带清理且新消息入库") {
-            store.recent(10).size == 1 && store.recent(10).single().id != "old-1"
+            // 单次快照再断言：清理与插入之间列表会短暂为空，连续两次 recent() 可能读到撕裂状态
+            val recent = store.recent(10)
+            recent.size == 1 && recent.single().id != "old-1"
+        }
+    }
+
+    @Test
+    fun `清空完成回调在真正清空后触发`() {
+        repository.ingest(payload())
+        awaitUntil("消息入库") { store.recent(10).isNotEmpty() }
+        val callbackRan = AtomicBoolean(false)
+        val emptyWhenCallback = AtomicBoolean(false)
+        val reportedSuccess = AtomicReference<Boolean?>(null)
+
+        repository.clearAll { success ->
+            reportedSuccess.set(success)
+            emptyWhenCallback.set(store.recent(10).isEmpty())
+            callbackRan.set(true)
+        }
+
+        awaitUntil("清空完成回调触发") { callbackRan.get() }
+        assertEquals("回调成功标志", true, reportedSuccess.get())
+        assertTrue("回调触发时数据库应已清空（不能先提示后清空）", emptyWhenCallback.get())
+        assertTrue(store.recent(10).isEmpty())
+    }
+
+    @Test
+    fun `清空失败时回传失败并记录错误`() {
+        // 模拟清空失败（例如磁盘错误）：界面必须能拿到 false 并提示失败，而不是先显示"已清空"
+        val failingStore = object : RawMessageStore {
+            private val delegate = InMemoryRawMessageStore()
+
+            override fun insert(messages: List<RawMessage>) = delegate.insert(messages)
+            override fun recent(limit: Int) = delegate.recent(limit)
+            override fun countSince(sinceMillis: Long) = delegate.countSince(sinceMillis)
+            override fun purgeBefore(cutoffMillis: Long) = delegate.purgeBefore(cutoffMillis)
+            override fun clear(): Int = throw IllegalStateException("模拟磁盘写入失败")
+        }
+        val failingRepository = IngestRepository(
+            store = failingStore,
+            settings = settings,
+            ownPackage = "cn.edu.csu.loogic.debug",
+        )
+        val reportedSuccess = AtomicReference<Boolean?>(null)
+
+        try {
+            failingRepository.clearAll { success -> reportedSuccess.set(success) }
+
+            awaitUntil("清空失败回调触发") { reportedSuccess.get() != null }
+            assertEquals(false, reportedSuccess.get())
+            assertNotNull("失败原因应进入状态，便于自检报告排查", failingRepository.state.value.lastError)
+        } finally {
+            failingRepository.shutdown()
         }
     }
 
@@ -255,15 +309,71 @@ class IngestRepositoryTest {
         }
     }
 
+    @Test
+    fun `刷新不会把最近事件时间改成刷新时刻`() {
+        var now = 1_700_000_000_000L
+        val countingStore = CountingStore()
+        val clocked = IngestRepository(
+            store = countingStore,
+            settings = settings,
+            ownPackage = "cn.edu.csu.loogic.debug",
+            clock = { now },
+        )
+        try {
+            clocked.ingest(payload())
+            awaitUntil("消息入库并记录最近事件") { clocked.state.value.lastEventAtMillis != null }
+            val firstEventAt = clocked.state.value.lastEventAtMillis
+
+            now += 60_000L
+            val readsBefore = countingStore.recentCalls.get()
+            clocked.refresh()
+            // 等到 refresh 的 publish 真正读了一次库（不依赖 sleep 猜测时序）
+            awaitUntil("刷新发布状态") { countingStore.recentCalls.get() > readsBefore }
+
+            assertEquals("普通刷新不应改写最近事件时间", firstEventAt, clocked.state.value.lastEventAtMillis)
+        } finally {
+            clocked.shutdown()
+        }
+    }
+
+    @Test
+    fun `清空后最近事件时间重置为空`() {
+        repository.ingest(payload())
+        awaitUntil("消息入库并记录最近事件") { repository.state.value.lastEventAtMillis != null }
+        val cleared = java.util.concurrent.CountDownLatch(1)
+
+        repository.clearAll { cleared.countDown() }
+
+        assertTrue("清空应完成", cleared.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        awaitUntil("清空状态发布") { repository.state.value.totalCount == 0 }
+        assertNull("清空后不应保留最近事件时间", repository.state.value.lastEventAtMillis)
+    }
+
+    @Test
+    fun `只有被丢弃的消息时不更新最近事件时间`() {
+        settings.setCaptureEnabled(false)
+
+        repository.ingest(payload())
+
+        awaitUntil("丢弃计数更新") {
+            repository.state.value.rejectCounts[RejectReason.CAPTURE_DISABLED] == 1
+        }
+        assertNull("没有消息成功入库时不应记录最近事件时间", repository.state.value.lastEventAtMillis)
+    }
+
     /** 统计 purge 调用次数的内存仓库。 */
     private class CountingStore(
         private val delegate: InMemoryRawMessageStore = InMemoryRawMessageStore(),
     ) : RawMessageStore {
         val purgeCalls = AtomicInteger(0)
+        val recentCalls = AtomicInteger(0)
 
         override fun insert(messages: List<RawMessage>): InsertResult = delegate.insert(messages)
 
-        override fun recent(limit: Int): List<RawMessage> = delegate.recent(limit)
+        override fun recent(limit: Int): List<RawMessage> {
+            recentCalls.incrementAndGet()
+            return delegate.recent(limit)
+        }
 
         override fun countSince(sinceMillis: Long): Int = delegate.countSince(sinceMillis)
 

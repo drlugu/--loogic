@@ -1,5 +1,7 @@
 package cn.edu.csu.loogic.app.data
 
+import cn.edu.csu.loogic.core.text.TextLength
+
 /**
  * 最近消息的展示脱敏策略（纯函数，便于单测）。
  *
@@ -13,9 +15,9 @@ object MessagePrivacy {
     private const val MASKED_SENDER = "发送者已遮挡"
 
     fun preview(text: String, hide: Boolean): String =
-        // 用 codePointCount 而不是 length：emoji 等代理对在 UTF-16 里 length=2，
-        // 但用户感知是 1 个字；遮挡后不应给出错误的"字数"。
-        if (!hide) text else "$MASK（${text.codePointCount(0, text.length)} 字，已遮挡）"
+        // 用用户感知字符数（码点）而不是 String.length：emoji 等代理对在 UTF-16 里 length=2，
+        // 用户感知是 1 个字；遮挡后不应给出错误的"字数"。
+        if (!hide) text else "$MASK（${TextLength.codePoints(text)} 字，已遮挡）"
 
     fun conversationTitle(title: String, hide: Boolean): String =
         if (hide) MASKED_CONVERSATION else title

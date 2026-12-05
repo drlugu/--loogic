@@ -47,6 +47,7 @@
     <string name="dialog_delete_event_message">会同时删除系统日历里的事件与提醒，不可恢复。若已撤销日历权限，系统日历事件可能需要在系统日历中手动删除。</string>
     <string name="dialog_delete_event_confirm">删除</string>
     <string name="toast_event_deleted">已删除本地记录、系统日历事件与提醒</string>
+    <string name="toast_event_deleted_with_orphan">本地记录已删除；系统日历事件未能删除（可能缺少日历权限），请到系统日历中手动清理</string>
     <string name="toast_event_delete_missing">未找到这条记录（可能已被删除）</string>
     <string name="action_privacy_off">遮挡原文：关</string>
     <string name="action_privacy_on">遮挡原文：开</string>
@@ -71,6 +72,7 @@
     <string name="toast_nothing_to_save">内容为空或为占位文本，未保存</string>
     <string name="toast_text_too_long">内容太长，请只保留需要处理的那条消息</string>
     <string name="toast_cleared">已清空</string>
+    <string name="toast_clear_failed">清空失败，请重试</string>
     <string name="toast_export_failed">没有可用的分享应用</string>
     <string name="toast_no_settings_page">这台设备没有对应的设置页</string>
 
@@ -127,10 +129,18 @@
     <string name="confirm_written">已写入日历</string>
     <string name="confirm_write_failed">写入失败：没有日历权限或没有可用日历</string>
     <string name="confirm_need_calendar_permission">需要日历权限才能写入</string>
+    <string name="confirm_permission_settings_title">日历权限未开启</string>
+    <string name="confirm_permission_settings_message">没有日历权限就无法把承诺写入系统日历。可以到系统设置里为「应诺」开启日历权限后再试；如果刚才只是误点了拒绝，也可以直接重新点「确认」。</string>
+    <string name="confirm_permission_settings_open">去设置</string>
+    <string name="notification_permission_settings_title">通知权限未开启</string>
+    <string name="notification_permission_settings_message">没有通知权限，「承诺提醒」不会显示。可以到系统设置里为「应诺」开启通知权限；暂时不开也不影响采集与确认。</string>
     <string name="confirm_ignore_done">已忽略</string>
     <string name="calendar_title">日历</string>
     <string name="calendar_empty">还没有已写入日历的承诺。</string>
     <string name="calendar_permission_hint">授予日历权限后可以查看与管理已写入的事件</string>
     <string name="calendar_action_grant">授予日历权限</string>
     <string name="calendar_event_range">%1$s — %2$s</string>
+    <string name="calendar_event_all_day">%1$s 全天</string>
+    <string name="calendar_event_all_day_range">%1$s — %2$s 全天</string>
+    <string name="reminder_all_day">全天：%1$s</string>
 </resources>

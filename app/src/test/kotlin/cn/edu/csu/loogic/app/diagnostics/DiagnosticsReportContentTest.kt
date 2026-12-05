@@ -92,6 +92,20 @@ class DiagnosticsReportContentTest {
     }
 
     @Test
+    fun `正文长度按用户感知字符统计`() {
+        // emoji 代理对在 UTF-16 里 length=2，但用户看到 1 个字；报告里的字数应与界面同口径（T-87）
+        val report = DiagnosticsReport.build(
+            context,
+            IngestState(recent = listOf(message(id = "m-emoji", text = "😀😀")), todayCount = 1, totalCount = 1),
+            settings,
+            nowMillis = 1_700_000_000_000L,
+        )
+
+        assertTrue("应显示 2 字，实际报告：$report", report.contains("正文 2 字"))
+        assertTrue("不应显示 UTF-16 的 4 字", !report.contains("正文 4 字"))
+    }
+
+    @Test
     fun `允许列表为空时明确显示无`() {
         settings.setAllowedPackages(emptySet())
 

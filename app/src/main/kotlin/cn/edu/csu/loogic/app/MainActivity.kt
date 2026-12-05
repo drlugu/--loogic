@@ -10,12 +10,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import cn.edu.csu.loogic.app.data.AppPreferences
 import cn.edu.csu.loogic.app.data.CommitmentRepository
 import cn.edu.csu.loogic.app.databinding.ActivityMainBinding
 import cn.edu.csu.loogic.app.reminder.ReminderScheduler
 import cn.edu.csu.loogic.app.ui.CalendarFragment
 import cn.edu.csu.loogic.app.ui.CaptureFragment
 import cn.edu.csu.loogic.app.ui.ConfirmFragment
+import cn.edu.csu.loogic.app.ui.PermissionGuidance
 import cn.edu.csu.loogic.ingest.IngestRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +42,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         ReminderScheduler.ensureChannel(this)
+        // force-stop 会清空 AlarmManager 闹钟且不会补发开机广播：进入主界面时按库补恢复一次（进程内只做一次）。
+        CommitmentRepository.get(applicationContext).restoreRemindersOnce()
         requestNotificationPermissionIfNeeded()
 
         binding.bottomNav.setOnItemSelectedListener { item ->
@@ -110,13 +114,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Android 13+ 需要显式申请通知权限，否则提醒静默不显示。 */
+    /**
+     * Android 13+ 需要显式申请通知权限，否则提醒静默不显示。
+     *
+     * 首次启动直接请求；之前已请求过时（T-92）：
+     * - 系统仍愿意弹说明框 → 再请求一次；
+     * - 用户已选过「不再询问」→ 弹说明框引导去系统设置，避免"提醒永远不显示却毫无提示"。
+     */
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val granted = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
-        if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (granted) return
+
+        val preferences = AppPreferences(applicationContext)
+        if (!preferences.notificationPermissionRequested()) {
+            preferences.markNotificationPermissionRequested()
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+
+        val canAskAgain = !PermissionGuidance.shouldOpenSettings(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+        ) { permission -> shouldShowRequestPermissionRationale(permission) }
+        if (canAskAgain) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            showNotificationPermissionSettingsDialog()
+        }
+    }
+
+    /** 通知权限被永久拒绝时的设置引导。 */
+    private fun showNotificationPermissionSettingsDialog() {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.notification_permission_settings_title)
+            .setMessage(R.string.notification_permission_settings_message)
+            .setPositiveButton(R.string.confirm_permission_settings_open) { _, _ ->
+                if (!PermissionGuidance.openAppSettings(this)) {
+                    android.widget.Toast.makeText(
+                        this,
+                        getString(R.string.toast_no_settings_page),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 }

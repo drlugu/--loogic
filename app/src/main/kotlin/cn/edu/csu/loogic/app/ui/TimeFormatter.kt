@@ -2,6 +2,7 @@ package cn.edu.csu.loogic.app.ui
 
 import android.content.Context
 import cn.edu.csu.loogic.app.R
+import cn.edu.csu.loogic.core.calendar.CalendarEventSpec
 import cn.edu.csu.loogic.core.commitment.TimeExpr
 import cn.edu.csu.loogic.core.commitment.TimePrecision
 import java.time.Instant
@@ -37,6 +38,28 @@ object TimeFormatter {
             }
             else -> "${format(start, zone, DATE_TIME)} — ${format(end, zone, DATE_TIME)}"
         }
+    }
+
+    /**
+     * 日历事件的时间展示：自然日区间显示「MM-dd 全天」（多天显示日期范围 + 全天），
+     * 其余显示起止时刻。与待确认卡片使用同一套「全天」语义，避免 00:00—00:00 的困惑（T-86）。
+     */
+    fun describeCalendarEvent(context: Context, spec: CalendarEventSpec): String {
+        val zone = runCatching { ZoneId.of(spec.timeZone) }.getOrDefault(ZoneId.systemDefault())
+        if (spec.isAllDay) {
+            val start = format(spec.startMillis, zone, DATE_ONLY)
+            val end = format(spec.endMillis - 1, zone, DATE_ONLY)
+            return if (start == end) {
+                context.getString(R.string.calendar_event_all_day, start)
+            } else {
+                context.getString(R.string.calendar_event_all_day_range, start, end)
+            }
+        }
+        return context.getString(
+            R.string.calendar_event_range,
+            format(spec.startMillis, zone),
+            format(spec.endMillis, zone),
+        )
     }
 
     fun format(millis: Long, zone: ZoneId, formatter: DateTimeFormatter = DATE_TIME): String =

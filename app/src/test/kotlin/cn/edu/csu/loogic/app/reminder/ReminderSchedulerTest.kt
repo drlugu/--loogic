@@ -102,6 +102,22 @@ class ReminderSchedulerTest {
         assertEquals(1, scheduled().size)
     }
 
+    @Suppress("DEPRECATION") // Robolectric 的 ScheduledAlarm.operation 字段被标废，但仍可直接读取 PendingIntent
+    @Test
+    fun `排期会携带承诺解析时区供通知展示`() {
+        val saved = spec(reminderInMillis = 5 * 60_000L)
+
+        assertTrue(scheduler.schedule(saved))
+
+        val operation = scheduled().single().operation
+        assertNotNull(operation)
+        assertEquals(
+            "Asia/Shanghai",
+            shadowOf(operation).savedIntent.getStringExtra(ReminderScheduler.EXTRA_TIME_ZONE),
+        )
+        assertEquals(saved.endMillis, shadowOf(operation).savedIntent.getLongExtra(ReminderScheduler.EXTRA_END, 0L))
+    }
+
     @Test
     fun `不能排精确闹钟时降级为允许窗口`() {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)

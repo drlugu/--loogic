@@ -9,12 +9,14 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.edu.csu.loogic.app.MainActivity
 import cn.edu.csu.loogic.app.R
 import cn.edu.csu.loogic.app.calendar.FakeCalendarProvider
 import cn.edu.csu.loogic.app.data.CommitmentRepository
 import cn.edu.csu.loogic.core.commitment.CommitmentStatus
+import cn.edu.csu.loogic.core.commitment.TimePrecision
 import cn.edu.csu.loogic.core.model.IngestChannel
 import cn.edu.csu.loogic.core.model.RawMessage
 import cn.edu.csu.loogic.ingest.IngestRuntime
@@ -33,6 +35,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 
 /**
  * 日历页真实 View 流程：空态、已排期事件展示、删除确认、日历权限横幅。
@@ -105,9 +108,9 @@ class CalendarFragmentTest {
     }
 
     /** 走真实「抽取 → 确认写日历」链路造一条已排期承诺，返回承诺 ID。 */
-    private fun seedScheduledCommitment(): String {
+    private fun seedScheduledCommitment(text: String = "明天下午三点开会"): String {
         grantCalendarPermissions()
-        repository.process(listOf(rawMessage("明天下午三点开会")))
+        repository.process(listOf(rawMessage(text)))
         awaitUntil("生成待确认承诺") {
             repository.commitments.value.any { it.status == CommitmentStatus.PENDING_CONFIRM }
         }
@@ -145,6 +148,27 @@ class CalendarFragmentTest {
         val holder = list.findViewHolderForAdapterPosition(0)
         assertNotNull("日历列表应有第一条", holder)
         return holder!!.itemView
+    }
+
+    @Test
+    fun `全天承诺在日历列表显示全天而不是零点起止`() {
+        grantCalendarPermissions()
+        repository.process(listOf(rawMessage("我明天开会")))
+        awaitUntil("生成待确认承诺") {
+            repository.commitments.value.any { it.status == CommitmentStatus.PENDING_CONFIRM }
+        }
+        val id = repository.commitments.value.first { it.status == CommitmentStatus.PENDING_CONFIRM }.id
+        awaitUntil("时间解析为全天窗口") {
+            repository.commitments.value.first { it.id == id }.time?.precision == TimePrecision.DAY
+        }
+        repository.confirm(id)
+        awaitUntil("已写入日历") { repository.calendarEvents.value.any { it.commitmentId == id } }
+
+        val (_, fragment) = openCalendarTab()
+        val item = firstItemView(fragment)
+
+        val range = item.findViewById<TextView>(R.id.textRange).text.toString()
+        assertTrue("全天承诺应显示「全天」而不是 00:00 起止，实际：$range", range.contains("全天"))
     }
 
     @Test
@@ -190,6 +214,84 @@ class CalendarFragmentTest {
         awaitUntil("列表清空后显示空状态") {
             fragment.requireView().findViewById<View>(R.id.textEmpty).visibility == View.VISIBLE
         }
+    }
+
+    @Test
+    fun `系统日历事件删除失败时本地仍删除并提示手动清理`() {
+        val id = seedScheduledCommitment()
+        // 模拟撤销日历权限/Provider 拒绝删除：系统日历事件删不掉
+        shadowOf(application).denyPermissions(
+            Manifest.permission.READ_CALENDAR,
+            Manifest.permission.WRITE_CALENDAR,
+        )
+        val (_, fragment) = openCalendarTab()
+        firstItemView(fragment)
+
+        firstItemView(fragment).findViewById<Button>(R.id.buttonDeleteEvent).performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as? AlertDialog
+        assertNotNull("删除前必须确认", dialog)
+        dialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idle()
+
+        awaitUntil("本地记录删除并提示手动清理") {
+            repository.commitments.value.none { it.id == id } &&
+                ShadowToast.getTextOfLatestToast() ==
+                application.getString(R.string.toast_event_deleted_with_orphan)
+        }
+        assertTrue(
+            "系统拒绝删除时不应真的删掉 Provider 事件",
+            provider.deletedEvents.isEmpty(),
+        )
+    }
+
+    private fun listCount(fragment: CalendarFragment): Int =
+        fragment.requireView().findViewById<RecyclerView>(R.id.listEvents).adapter?.itemCount ?: 0
+
+    private fun layoutList(list: RecyclerView) {
+        list.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+        )
+        list.layout(0, 0, 1080, 300)
+        idle()
+    }
+
+    @Test
+    fun `提醒定位只滚动一次 后续刷新不打断用户浏览`() {
+        // 三条不同开始时间的已排期承诺，按开始时间升序展示；目标取最后一条（不在首位）
+        seedScheduledCommitment("明天下午两点开会")
+        seedScheduledCommitment("明天下午三点开会")
+        val target = seedScheduledCommitment("明天下午四点开会")
+        val (_, fragment) = openCalendarTab()
+        awaitUntil("日历列表加载") { listCount(fragment) == 3 }
+
+        val list = fragment.requireView().findViewById<RecyclerView>(R.id.listEvents)
+        val targetIndex = repository.calendarEvents.value.indexOfFirst { it.commitmentId == target }
+        assertTrue("目标应在列表中且不在首位（实际 index=$targetIndex）", targetIndex > 0)
+
+        // 模拟点提醒通知进入：定位到目标条目
+        fragment.locateCommitment(target)
+        layoutList(list)
+        val layoutManager = list.layoutManager as LinearLayoutManager
+        assertTrue(
+            "应滚动到目标条目区域，firstVisible=${layoutManager.findFirstVisibleItemPosition()}",
+            layoutManager.findFirstVisibleItemPosition() >= 1,
+        )
+        assertTrue(
+            "目标条目应可见，lastVisible=${layoutManager.findLastVisibleItemPosition()}，target=$targetIndex",
+            layoutManager.findLastVisibleItemPosition() >= targetIndex,
+        )
+
+        // 用户自己滑回顶部后，后台列表发生变化（新写入一条安排）不应再强制滚回目标条目
+        list.scrollToPosition(0)
+        layoutList(list)
+        assertEquals(0, layoutManager.findFirstVisibleItemPosition())
+        seedScheduledCommitment("明天下午五点开会")
+        awaitUntil("新安排进入列表") { listCount(fragment) == 4 }
+        idle()
+        layoutList(list)
+        assertEquals("刷新不应再次打断用户浏览", 0, layoutManager.findFirstVisibleItemPosition())
     }
 
     @Test

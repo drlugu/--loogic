@@ -9,6 +9,7 @@ import cn.edu.csu.loogic.ingest.IngestRuntime
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,6 +103,36 @@ class MainActivityTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(R.id.nav_calendar, nav.selectedItemId)
+    }
+
+    @Test
+    fun `前台收到提醒意图时切到日历页并带目标`() {
+        val controller = Robolectric.buildActivity(
+            MainActivity::class.java,
+            Intent(RuntimeEnvironment.getApplication(), MainActivity::class.java),
+        ).also { controllers += it }.setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        val activity = controller.get()
+        val nav = activity.findViewById<BottomNavigationView>(R.id.bottomNav)
+        nav.selectedItemId = R.id.nav_confirm
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(
+            "前置：应先停在待确认页",
+            activity.supportFragmentManager.findFragmentById(R.id.navHost) is cn.edu.csu.loogic.app.ui.ConfirmFragment,
+        )
+
+        controller.newIntent(
+            Intent(activity, MainActivity::class.java)
+                .putExtra(ReminderScheduler.EXTRA_COMMITMENT_ID, "c-target-fg"),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val fragment = activity.supportFragmentManager.findFragmentById(R.id.navHost)
+        assertTrue("前台提醒应切到日历页，实际：$fragment", fragment is CalendarFragment)
+        assertEquals(
+            "c-target-fg",
+            fragment?.arguments?.getString(CalendarFragment.ARG_TARGET_COMMITMENT_ID),
+        )
     }
 
     @Test

@@ -22,4 +22,14 @@ class UserInputPolicyTest {
     fun `空文本不算超限由空校验处理`() {
         assertFalse(UserInputPolicy.exceedsLimit(""))
     }
+
+    @Test
+    fun `emoji 按用户感知字符统计上限`() {
+        // UTF-16 下 5000 个 emoji 的 length 是 10000，但用户看到的是 5000 个字：
+        // 上限应按码点判断，不能误拒（T-87）。
+        val exactlyLimit = "😀".repeat(UserInputPolicy.MAX_TEXT_LENGTH)
+
+        assertFalse(UserInputPolicy.exceedsLimit(exactlyLimit))
+        assertTrue(UserInputPolicy.exceedsLimit(exactlyLimit + "😀"))
+    }
 }

@@ -51,6 +51,8 @@ class ShareCaptureActivity : AppCompatActivity() {
     private fun extractSharedText(): String {
         val intent = intent ?: return ""
         if (intent.action != Intent.ACTION_SEND) return ""
-        return intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        // 其他应用可能把 EXTRA_TEXT 放成 CharSequence（SpannedString、HTML 等）而不是 String；
+        // getStringExtra 会因类型转换失败返回 null，导致分享页空白、内容静默丢失。
+        return intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
     }
 }

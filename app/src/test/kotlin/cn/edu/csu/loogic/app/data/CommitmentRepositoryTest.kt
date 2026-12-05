@@ -18,6 +18,9 @@ import cn.edu.csu.loogic.core.model.RawMessage
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -131,7 +134,10 @@ class CommitmentRepositoryTest {
     }
 
     /** 记录调用、不接触真实日历 Provider 的假网关。 */
-    private class RecordingCalendarGateway(private val eventId: Long? = 42L) : CalendarGateway {
+    private class RecordingCalendarGateway(
+        private val eventId: Long? = 42L,
+        private val deleteSucceeds: Boolean = true,
+    ) : CalendarGateway {
         val inserted = mutableListOf<CalendarEventSpec>()
         val deleted = mutableListOf<Long>()
 
@@ -144,7 +150,7 @@ class CommitmentRepositoryTest {
 
         override fun delete(eventId: Long): Boolean {
             deleted += eventId
-            return true
+            return deleteSucceeds
         }
     }
 
@@ -434,6 +440,106 @@ class CommitmentRepositoryTest {
     }
 
     @Test
+    fun `冷启动补恢复只触发一次并跳过提醒时刻已过的承诺`() {
+        val repo = CommitmentRepository(application, store, RecordingCalendarGateway())
+        val start = System.currentTimeMillis() + 2 * 60 * 60 * 1000L
+        seed(
+            commitment(
+                id = "restore-due",
+                status = CommitmentStatus.SCHEDULED,
+                time = TimeExpr.window("稍后开会", base, start, start + 3_600_000L, TimePrecision.HOUR, zoneId),
+            ),
+        )
+        // 开始时间在未来，但「开始前 10 分钟」的提醒时刻已过：补恢复不应排这一条
+        val almostStart = System.currentTimeMillis() + 5 * 60 * 1000L
+        seed(
+            commitment(
+                id = "restore-reminder-passed",
+                status = CommitmentStatus.SCHEDULED,
+                time = TimeExpr.window(
+                    "五分钟后开始",
+                    base,
+                    almostStart,
+                    almostStart + 3_600_000L,
+                    TimePrecision.HOUR,
+                    zoneId,
+                ),
+            ),
+        )
+        val shadowAlarms = shadowOf(application.getSystemService(AlarmManager::class.java))
+
+        assertTrue(repo.restoreRemindersOnce())
+        awaitUntil("冷启动补恢复排期") { shadowAlarms.scheduledAlarms.size == 1 }
+        assertEquals(start - 10 * 60_000L, shadowAlarms.scheduledAlarms.single().triggerAtMs)
+        // 进程内只扫库一次：重复调用不会再次触发恢复
+        assertFalse(repo.restoreRemindersOnce())
+    }
+
+    @Test
+    fun `并发确认同一条承诺只写入一次日历`() = runBlocking {
+        // 待确认页按钮在协程返回前仍可点击：双击会让两个 confirm 都读到 PENDING_CONFIRM。
+        // 用"卡住第一次 insert"制造确定性交错：若没有实例锁，第二个调用会再写一次日历事件。
+        grantCalendarPermissions()
+        val insertStarted = CountDownLatch(1)
+        val releaseInsert = CountDownLatch(1)
+        val insertCount = AtomicInteger(0)
+        val gateway = object : CalendarGateway {
+            override fun primaryCalendarId(): Long? = 1L
+
+            override fun insert(spec: CalendarEventSpec): Long? {
+                insertCount.incrementAndGet()
+                insertStarted.countDown()
+                releaseInsert.await(2, TimeUnit.SECONDS)
+                return 300L
+            }
+
+            override fun delete(eventId: Long): Boolean = true
+        }
+        val repo = CommitmentRepository(application, store, gateway)
+        val start = System.currentTimeMillis() + 2 * 60 * 60 * 1000L
+        seed(
+            commitment(
+                id = "race-1",
+                time = TimeExpr.window("并发确认", base, start, start + 3_600_000L, TimePrecision.HOUR, zoneId),
+            ),
+        )
+
+        val first = async(Dispatchers.IO) { repo.confirm("race-1") }
+        assertTrue("首次确认应已进入写日历", insertStarted.await(2, TimeUnit.SECONDS))
+        val second = async(Dispatchers.IO) { repo.confirm("race-1") }
+        // 让第二个调用到达仓储（有锁时必须阻塞等待，而不是并发插入）
+        Thread.sleep(150)
+        releaseInsert.countDown()
+        val outcomes = listOf(first.await(), second.await())
+
+        assertEquals("只应写入一次系统日历事件，实际结果：$outcomes", 1, insertCount.get())
+        assertEquals(1, outcomes.count { it == ConfirmOutcome.Scheduled })
+        assertEquals(CommitmentStatus.SCHEDULED, store.find("race-1")?.status)
+    }
+
+    @Test
+    fun `抽取异常不会让处理协程崩溃且会记录日志`() {
+        // 任意聊天文本都可能触发规则抽取器的未预期异常：生产路径必须兜住，不能让 IO 协程崩溃。
+        val failingPipeline = cn.edu.csu.loogic.core.commitment.assembly.AssemblyPipeline(
+            zoneResolver = cn.edu.csu.loogic.core.commitment.assembly.ZoneResolver { "Asia/Shanghai" },
+            extractor = cn.edu.csu.loogic.core.commitment.assembly.BindingExtractor {
+                throw IllegalStateException("模拟抽取器内部错误")
+            },
+        )
+        val repo = CommitmentRepository(application, store, RecordingCalendarGateway(), pipeline = failingPipeline)
+        org.robolectric.shadows.ShadowLog.clear()
+
+        repo.process(listOf(rawMessage("m-fail")))
+
+        awaitUntil("异常被捕获并记录") {
+            org.robolectric.shadows.ShadowLog.getLogsForTag("LoogicCommitment").any {
+                it.msg.contains("承诺抽取失败") && it.msg.contains("IllegalStateException")
+            }
+        }
+        assertTrue("抽取异常不应写入待确认承诺", store.all().isEmpty())
+    }
+
+    @Test
     fun `进程内消息去重缓存有上限`() {
         val repo = CommitmentRepository(application, store, RecordingCalendarGateway(), seenCacheLimit = 2)
 
@@ -487,10 +593,25 @@ class CommitmentRepositoryTest {
     fun `删除承诺会移除本地记录`() {
         seed(commitment(id = "del-1"))
 
-        assertTrue(repository.delete("del-1"))
+        assertEquals(DeleteOutcome.Deleted, repository.delete("del-1"))
         assertNull(store.find("del-1"))
-        // 已删除后再删返回 false，UI 据此提示「未找到」
-        assertFalse(repository.delete("del-1"))
+        // 已删除后再删返回 NotFound，UI 据此提示「未找到」
+        assertEquals(DeleteOutcome.NotFound, repository.delete("del-1"))
+    }
+
+    @Test
+    fun `日历事件删除失败时返回需手动清理但本地记录仍删除`() {
+        // 典型场景：用户撤销日历权限后，gateway.delete 返回 false（系统拒绝）
+        val gateway = RecordingCalendarGateway(deleteSucceeds = false)
+        val repo = CommitmentRepository(application, store, gateway)
+        seed(commitment(id = "del-orphan", status = CommitmentStatus.SCHEDULED))
+        store.setCalendarEventId("del-orphan", 77L)
+
+        val outcome = repo.delete("del-orphan")
+
+        assertEquals(DeleteOutcome.CalendarEventNotRemoved, outcome)
+        assertEquals("仍应尝试删除对应系统日历事件", listOf(77L), gateway.deleted)
+        assertNull("本地记录仍按用户意愿删除", store.find("del-orphan"))
     }
 
     @Test
@@ -559,7 +680,7 @@ class CommitmentRepositoryTest {
         seed(commitment(id = "del-cal", status = CommitmentStatus.SCHEDULED))
         store.setCalendarEventId("del-cal", 42L)
 
-        repo.delete("del-cal")
+        assertEquals(DeleteOutcome.Deleted, repo.delete("del-cal"))
 
         assertEquals(listOf(42L), gateway.deleted)
         assertNull(store.find("del-cal"))

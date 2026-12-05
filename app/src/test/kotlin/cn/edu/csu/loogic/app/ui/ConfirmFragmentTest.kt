@@ -1,17 +1,24 @@
 package cn.edu.csu.loogic.app.ui
 
+import android.Manifest
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.DialogInterface
 import android.content.Intent
 import android.os.Looper
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.RecyclerView
 import cn.edu.csu.loogic.app.MainActivity
 import cn.edu.csu.loogic.app.R
+import cn.edu.csu.loogic.app.calendar.CalendarPermissions
+import cn.edu.csu.loogic.app.data.AppPreferences
 import cn.edu.csu.loogic.app.data.CommitmentRepository
 import cn.edu.csu.loogic.core.commitment.Commitment
 import cn.edu.csu.loogic.core.commitment.CommitmentStatus
+import cn.edu.csu.loogic.core.commitment.TimePrecision
 import cn.edu.csu.loogic.core.model.IngestChannel
 import cn.edu.csu.loogic.core.model.RawMessage
 import cn.edu.csu.loogic.ingest.IngestRuntime
@@ -30,6 +37,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 
 /**
  * 待确认页的真实 View 流程：列表展示、忽略、删除、截止任务确认、缺日历权限时的授权请求、改时间入口。
@@ -201,10 +209,118 @@ class ConfirmFragmentTest {
         firstItemView(fragment).findViewById<Button>(R.id.buttonConfirm).performClick()
         idle()
 
-        // 仍然停在待确认；同时发出了权限请求（具体 Intent 由系统处理，这里校验没有静默确认）
+        // 仍然停在待确认；同时确实发出了日历权限请求（不再只依赖"没静默确认"的弱断言）
         assertEquals(CommitmentStatus.PENDING_CONFIRM, commitment(id)?.status)
         assertFalse(repository.calendarEvents.value.any { it.commitmentId == id })
-        assertNotNull("应发起日历权限请求", activity)
+        val request = shadowOf(activity).lastRequestedPermission
+        assertNotNull("窗口任务应发起日历权限请求", request)
+        assertTrue(
+            "应请求写日历权限，实际：${request!!.requestedPermissions.toList()}",
+            request.requestedPermissions.contains(Manifest.permission.WRITE_CALENDAR),
+        )
+    }
+
+    @Test
+    fun `时间未定的候选点确认不请求日历权限而提示补充时间`() {
+        // 无时间候选（低置信、needsConfirm）：确认结果应为 NeedsTime，而不是先弹日历权限框
+        val id = seedPendingCommitment("你上次说的那个链接发我一下")
+        awaitUntil("无时间候选就绪") {
+            commitment(id)?.time == null && commitment(id)?.needsConfirm == true
+        }
+        val (activity, fragment) = openConfirmTab()
+        awaitUntil("低置信候选默认折叠") { listCount(fragment) == 0 }
+        fragment.requireView().findViewById<Button>(R.id.buttonToggleLowConfidence).performClick()
+        idle()
+        awaitUntil("展开低置信候选") { listCount(fragment) == 1 }
+
+        firstItemView(fragment).findViewById<Button>(R.id.buttonConfirm).performClick()
+        idle()
+
+        // 注意：MainActivity 启动时可能先请求 POST_NOTIFICATIONS，这里只断言"没有请求日历权限"
+        val request = shadowOf(activity).lastRequestedPermission
+        assertFalse(
+            "时间未定不应先弹日历权限，实际：${request?.requestedPermissions?.toList()}",
+            request?.requestedPermissions?.any {
+                it == Manifest.permission.READ_CALENDAR || it == Manifest.permission.WRITE_CALENDAR
+            } == true,
+        )
+        assertEquals(CommitmentStatus.PENDING_CONFIRM, commitment(id)?.status)
+        // 仓储层确认是异步的（IO 线程），等提示出来再断言
+        awaitUntil("提示补充时间") {
+            ShadowToast.getTextOfLatestToast() == application.getString(R.string.confirm_needs_time)
+        }
+    }
+
+    @Test
+    fun `日历权限被永久拒绝后弹出设置引导并能打开系统设置`() {
+        val (activity, fragment) = openConfirmTab()
+        // Robolectric 默认 shouldShowRequestPermissionRationale=false，等价于"系统不再弹授权框"
+        fragment.onCalendarPermissionDenied()
+        idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as? AlertDialog
+        assertNotNull("永久拒绝后应弹出设置引导，实际：${ShadowDialog.getLatestDialog()}", dialog)
+        assertTrue(dialog!!.isShowing)
+
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            shadowOf(activity).nextStartedActivity?.action,
+        )
+    }
+
+    @Test
+    fun `日历权限仍可再次弹框时只提示不引导设置`() {
+        val (_, fragment) = openConfirmTab()
+        // 模拟系统仍愿意展示权限说明（可以再次发起请求）→ 不应弹设置引导
+        val packageManager = application.packageManager
+        CalendarPermissions.REQUIRED.forEach { permission ->
+            shadowOf(packageManager).setShouldShowRequestPermissionRationale(permission, true)
+        }
+
+        fragment.onCalendarPermissionDenied()
+        idle()
+
+        assertTrue(
+            "仍可弹授权框时不应弹设置引导",
+            ShadowDialog.getLatestDialog() == null,
+        )
+        assertEquals(
+            application.getString(R.string.confirm_need_calendar_permission),
+            ShadowToast.getTextOfLatestToast(),
+        )
+    }
+
+    @Test
+    fun `改时间选全天会吸附到解析时区的当地自然日`() {
+        // 解析时区覆盖为 UTC：选「全天」应得到 UTC 当地自然日 00:00→次日 00:00，且精度为 DAY
+        AppPreferences(application).setUserTimeZone("UTC")
+        val id = seedPendingCommitment("明天下午三点开会")
+        awaitUntil("时间解析为窗口") { commitment(id)?.time?.isDeadline == false }
+        val (_, fragment) = openConfirmTab()
+        firstItemView(fragment)
+
+        firstItemView(fragment).findViewById<Button>(R.id.buttonEditTime).performClick()
+        idle()
+        val dateDialog = ShadowDialog.getLatestDialog() as DatePickerDialog
+        dateDialog.datePicker.updateDate(2026, 7, 1)
+        dateDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idle()
+        val timeDialog = ShadowDialog.getLatestDialog() as TimePickerDialog
+        timeDialog.updateTime(15, 0)
+        timeDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idle()
+        val durationDialog = ShadowDialog.getLatestDialog() as AlertDialog
+        durationDialog.listView.performItemClick(null, 4, 4L)
+        idle()
+
+        awaitUntil("全天区间写入") {
+            val time = commitment(id)?.time
+            time?.precision == TimePrecision.DAY &&
+                time.startMillis == java.time.Instant.parse("2026-08-01T00:00:00Z").toEpochMilli() &&
+                time.endMillis == java.time.Instant.parse("2026-08-02T00:00:00Z").toEpochMilli()
+        }
     }
 
     @Test

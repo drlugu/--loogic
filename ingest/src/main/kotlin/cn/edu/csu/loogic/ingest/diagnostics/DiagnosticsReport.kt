@@ -3,6 +3,7 @@ package cn.edu.csu.loogic.ingest.diagnostics
 import android.content.Context
 import android.os.Build
 import cn.edu.csu.loogic.core.ingest.RejectReason
+import cn.edu.csu.loogic.core.text.TextLength
 import cn.edu.csu.loogic.ingest.data.IngestSettings
 import cn.edu.csu.loogic.ingest.data.IngestState
 import cn.edu.csu.loogic.ingest.data.KnownChatApps
@@ -83,7 +84,8 @@ object DiagnosticsReport {
                 appendLine(
                     "[${timeFormatter.format(Instant.ofEpochMilli(message.receivedAtMillis))}] " +
                         "${KnownChatApps.labelOf(message.sourcePackage)} · ${message.channel.label} · " +
-                        "正文 ${message.text.length} 字 · ${if (message.contentComplete) "完整" else "截断"} · " +
+                        "正文 ${TextLength.codePoints(message.text)} 字 · " +
+                        "${if (message.contentComplete) "完整" else "截断"} · " +
                         "可信度 ${(message.confidence * 100).toInt()}%",
                 )
             }

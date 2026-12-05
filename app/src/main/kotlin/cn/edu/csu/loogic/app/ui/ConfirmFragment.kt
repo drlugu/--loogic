@@ -13,11 +13,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.edu.csu.loogic.app.R
 import cn.edu.csu.loogic.app.calendar.CalendarPermissions
+import cn.edu.csu.loogic.app.data.AppPreferences
 import cn.edu.csu.loogic.app.data.CommitmentRepository
 import cn.edu.csu.loogic.app.data.ConfirmOutcome
 import cn.edu.csu.loogic.app.databinding.FragmentConfirmBinding
 import cn.edu.csu.loogic.core.commitment.Commitment
 import cn.edu.csu.loogic.core.commitment.CommitmentStatus
+import cn.edu.csu.loogic.core.commitment.TimePrecision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,6 +62,24 @@ class ConfirmFragment : Fragment() {
         if (id == null) return@registerForActivityResult
         if (granted.values.all { it }) {
             commitById(id)
+            return@registerForActivityResult
+        }
+        onCalendarPermissionDenied()
+    }
+
+    /**
+     * 日历权限被拒绝后的处理（T-91）。
+     *
+     * 系统不再弹授权框（用户选过"不再询问"）时只 toast「需要权限」会让用户无路可走：
+     * 引导到应用设置页手动开启；仍可弹说明框时保持原来的 toast 提示。
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun onCalendarPermissionDenied() {
+        if (PermissionGuidance.shouldOpenSettings(CalendarPermissions.REQUIRED) { permission ->
+                shouldShowRequestPermissionRationale(permission)
+            }
+        ) {
+            showCalendarPermissionSettingsDialog()
         } else {
             toast(getString(R.string.confirm_need_calendar_permission))
         }
@@ -130,8 +150,10 @@ class ConfirmFragment : Fragment() {
     }
 
     private fun editTime(commitment: Commitment) {
-        val cal = java.util.Calendar.getInstance()
-        commitment.time?.startMillis?.let { cal.timeInMillis = it }
+        // 改时间对话框按「解析时区」解释墙钟时间（采集页可覆盖），与卡片展示保持一致（T-84）
+        val zoneId = parseZoneId()
+        val anchor = commitment.time?.startMillis ?: System.currentTimeMillis()
+        val wallClock = ManualTimePicker.wallClock(zoneId, anchor)
 
         android.app.DatePickerDialog(
             requireContext(),
@@ -139,32 +161,36 @@ class ConfirmFragment : Fragment() {
                 android.app.TimePickerDialog(
                     requireContext(),
                     { _, hour, minute ->
-                        val start = java.util.Calendar.getInstance().apply {
-                            set(year, month, day, hour, minute, 0)
-                            set(java.util.Calendar.MILLISECOND, 0)
-                        }.timeInMillis
+                        val start = ManualTimePicker.pickedMillis(zoneId, year, month, day, hour, minute)
                         askDuration(commitment, start)
                     },
-                    cal.get(java.util.Calendar.HOUR_OF_DAY),
-                    cal.get(java.util.Calendar.MINUTE),
+                    wallClock.hour,
+                    wallClock.minute,
                     true,
                 ).show()
             },
-            cal.get(java.util.Calendar.YEAR),
-            cal.get(java.util.Calendar.MONTH),
-            cal.get(java.util.Calendar.DAY_OF_MONTH),
+            wallClock.year,
+            wallClock.monthValue - 1,
+            wallClock.dayOfMonth,
         ).show()
     }
 
     private fun askDuration(commitment: Commitment, startMillis: Long) {
-        val durations = listOf(30, 60, 120, 180, 24 * 60)
+        val durations = listOf(30, 60, 120, 180, ALL_DAY_MINUTES)
         val labels = resources.getStringArray(R.array.confirm_duration_options)
 
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle(R.string.dialog_duration_title)
             .setItems(labels) { _, which ->
-                val end = startMillis + durations[which] * 60_000L
-                runRepository({ repository.updateTime(commitment.id, startMillis, end) }) { updated ->
+                // 「全天」吸附到解析时区的当地自然日（00:00 → 次日 00:00），而不是"选中时刻 + 24h"；
+                // 这样 15:00 选全天也会得到真正的全天区间，且夏令时切换日按当地日历处理（T-84）。
+                val (start, end) = if (durations[which] == ALL_DAY_MINUTES) {
+                    val window = ManualTimePicker.dayWindow(parseZoneId(), startMillis)
+                    window.startMillis to window.endMillis
+                } else {
+                    startMillis to startMillis + durations[which] * 60_000L
+                }
+                runRepository({ repository.updateTime(commitment.id, start, end) }) { updated ->
                     if (updated) {
                         toast(getString(R.string.toast_time_updated))
                     } else {
@@ -176,8 +202,13 @@ class ConfirmFragment : Fragment() {
             .show()
     }
 
+    /** 当前解析时区：用户在采集页可覆盖，默认跟随设备；手动改时间与展示使用同一时区。 */
+    private fun parseZoneId(): String =
+        AppPreferences(requireContext().applicationContext).userTimeZone()
+            ?: java.util.TimeZone.getDefault().id
+
     private fun commit(commitment: Commitment) {
-        if (!CalendarPermissions.granted(requireContext()) && needsCalendar(commitment)) {
+        if (needsCalendarPermission(commitment)) {
             pendingConfirmId = commitment.id
             permissionLauncher.launch(CalendarPermissions.REQUIRED)
             return
@@ -185,8 +216,18 @@ class ConfirmFragment : Fragment() {
         commitById(commitment.id)
     }
 
-    private fun needsCalendar(commitment: Commitment): Boolean =
-        commitment.time?.isDeadline != true && commitment.time?.isPoint != true
+    /**
+     * 只有「时间已确定且会写入日历」的承诺才需要先申请日历权限。
+     *
+     * 时间缺失/模糊/截止任务/点事件的确认结果分别是 NeedsTime / ConfirmedOnly，
+     * 不需要日历权限——此前对这些条目也先弹权限框，用户授权后才看到「需要补充时间」，
+     * 属于误导（T-80 修复）。
+     */
+    private fun needsCalendarPermission(commitment: Commitment): Boolean {        val time = commitment.time ?: return false
+        if (time.precision == TimePrecision.VAGUE || !time.hasResolvedWindow) return false
+        if (time.isDeadline || time.isPoint) return false
+        return !CalendarPermissions.granted(requireContext())
+    }
 
     private fun commitById(id: String) {
         runRepository({ repository.confirm(id) }) { outcome -> handleOutcome(id, outcome) }
@@ -223,6 +264,22 @@ class ConfirmFragment : Fragment() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /** 系统不再弹授权框时的设置引导（日历权限被永久拒绝，T-91）。 */
+    private fun showCalendarPermissionSettingsDialog() {
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle(R.string.confirm_permission_settings_title)
+            .setMessage(R.string.confirm_permission_settings_message)
+            .setPositiveButton(R.string.confirm_permission_settings_open) { _, _ -> openAppSettings() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun openAppSettings() {
+        if (!PermissionGuidance.openAppSettings(requireContext())) {
+            toast(getString(R.string.toast_no_settings_page))
+        }
     }
 
     private fun ignore(commitment: Commitment) {
@@ -263,5 +320,8 @@ class ConfirmFragment : Fragment() {
          * 阈值只影响展示分组，不影响是否进入待确认列表。
          */
         const val LOW_CONFIDENCE_THRESHOLD = 0.75f
+
+        /** 时长选项最后一项「全天」；选中后吸附到当地自然日（T-84）。 */
+        const val ALL_DAY_MINUTES = 24 * 60
     }
 }

@@ -32,6 +32,9 @@ data class CalendarEventSpec(
 
     /** 提醒触发时刻；用于 AlarmManager。 */
     val reminderAtMillis: Long get() = startMillis - reminderMinutes * 60_000L
+
+    /** 是否为自然日区间（全天/多天）：界面与通知据此显示「XX 全天」而不是 00:00 起止。 */
+    val isAllDay: Boolean get() = DayWindowMath.isAllDay(startMillis, endMillis, timeZone)
 }
 
 /**

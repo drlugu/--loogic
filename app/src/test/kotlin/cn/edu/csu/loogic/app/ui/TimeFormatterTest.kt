@@ -1,6 +1,7 @@
 package cn.edu.csu.loogic.app.ui
 
 import android.content.Context
+import cn.edu.csu.loogic.core.calendar.CalendarEventSpec
 import cn.edu.csu.loogic.core.commitment.TimeExpr
 import cn.edu.csu.loogic.core.commitment.TimePrecision
 import java.time.LocalDateTime
@@ -63,5 +64,47 @@ class TimeFormatterTest {
     @Test
     fun `缺失时间显示待补充`() {
         assertEquals("时间待补充", TimeFormatter.describe(context, null))
+    }
+
+    @Test
+    fun `日历事件全天区间显示日期与全天`() {
+        val spec = CalendarEventSpec(
+            commitmentId = "c-all-day",
+            title = "明天开会",
+            description = "",
+            startMillis = at(11, 21, 0),
+            endMillis = at(11, 22, 0),
+            timeZone = zoneId,
+        )
+
+        assertEquals("11-21 全天", TimeFormatter.describeCalendarEvent(context, spec))
+    }
+
+    @Test
+    fun `日历事件跨天全天区间显示日期范围`() {
+        val spec = CalendarEventSpec(
+            commitmentId = "c-multi-day",
+            title = "出差",
+            description = "",
+            startMillis = at(11, 21, 0),
+            endMillis = at(11, 24, 0),
+            timeZone = zoneId,
+        )
+
+        assertEquals("11-21 — 11-23 全天", TimeFormatter.describeCalendarEvent(context, spec))
+    }
+
+    @Test
+    fun `日历事件普通时段仍显示起止时刻`() {
+        val spec = CalendarEventSpec(
+            commitmentId = "c-window",
+            title = "开会",
+            description = "",
+            startMillis = at(11, 21, 9),
+            endMillis = at(11, 21, 11),
+            timeZone = zoneId,
+        )
+
+        assertEquals("11-21 09:00 — 11-21 11:00", TimeFormatter.describeCalendarEvent(context, spec))
     }
 }

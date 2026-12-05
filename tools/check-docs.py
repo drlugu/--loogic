@@ -2,8 +2,10 @@
 """文档一致性校验：
 
 1. 文档里的测试数字必须与当前测试结果一致（开发日志的待办池、m1 文档等）；
-2. CI 工作流里引用的工具脚本 / 数据集文件必须真实存在；
-3. README、CHANGELOG、docs/ 下的相对 Markdown 链接必须指向存在的文件。
+2. 「当前状态」类文档（roadmap 快照、最终验收核对清单）的执行/唯一用例数、模块小计、
+   CI 文件引用数必须与最新一次全量测试/CI 配置一致（开发日志保留历史数字，不参与实时校验）；
+3. CI 工作流里引用的工具脚本 / 数据集文件必须真实存在；
+4. README、CHANGELOG、docs/ 下的相对 Markdown 链接必须指向存在的文件。
 
 用法：
     python tools/check-docs.py
@@ -26,6 +28,16 @@ TEST_NUMBER_PATTERNS = (
     (re.compile(r"当前 (\d+) 条唯一用例"), "m1 文档"),
 )
 
+# 「当前状态」类文档：这里的数字必须等于最新一次全量测试结果（不能保留历史值）。
+STATE_SNAPSHOT_DOCS = (
+    os.path.join(ROOT, "docs", "roadmap.md"),
+    os.path.join(ROOT, "docs", "最终验收核对清单.md"),
+)
+STATE_EXEC_UNIQUE_PATTERN = re.compile(r"(\d+)\s*次?执行\s*/\s*(\d+)\s*条?唯一用例")
+STATE_MODULE_PATTERN = re.compile(r"core (\d+)、evaluator (\d+)、timebench (\d+)、app (\d+)")
+STATE_CI_PATTERN = re.compile(r"(\d+) 处 CI 文件引用")
+STATE_MODULES = ("core", "evaluator", "timebench", "app")
+
 LINK_PATTERN = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 TOOL_PATTERN = re.compile(r"tools/[A-Za-z0-9_.\-]+\.py")
 DATASET_PATTERN = re.compile(r"datasets/[A-Za-z0-9_./\-]+\.(?:jsonl|tsv|json|csv)")
@@ -43,18 +55,63 @@ DATASET_CLAIMS = (
 
 
 def collect_test_stats():
-    """返回 (执行次数, 唯一用例数)。同一测试类在 debug/release 各跑一次时按类去重。"""
+    """返回 (执行次数, 唯一用例数, 各模块唯一用例数)。
+
+    同一测试类在 debug/release 各跑一次时按类去重；模块按 `build/test-results` 之前的
+    路径段推导（`tools/evaluator` → evaluator，`tools/timebench` → timebench）。
+    """
     per_class = {}
     for path in glob.glob(os.path.join(ROOT, "**", "build", "test-results", "**", "TEST-*.xml"), recursive=True):
         try:
             suite = ET.parse(path).getroot()
-            name = suite.get("name") or path
-            per_class.setdefault(name, []).append(int(suite.get("tests", "0")))
         except (ET.ParseError, ValueError):
             continue
+        name = suite.get("name") or path
+        relative = os.path.relpath(path, ROOT)
+        parts = relative.split(os.sep)
+        module = parts[0]
+        if module == "tools" and len(parts) > 2:
+            module = parts[1]
+        per_class.setdefault((module, name), []).append(int(suite.get("tests", "0")))
     executions = sum(sum(counts) for counts in per_class.values())
     unique = sum(max(counts) for counts in per_class.values())
-    return executions, unique
+    per_module = {}
+    for (module, _), counts in per_class.items():
+        per_module[module] = per_module.get(module, 0) + max(counts)
+    return executions, unique, per_module
+
+
+def check_state_snapshot_numbers(executions, unique, per_module, ci_count, problems):
+    """校验「当前状态」文档里的数字：执行/唯一用例、模块小计、CI 引用数。"""
+    checked = 0
+    for path in STATE_SNAPSHOT_DOCS:
+        if not os.path.isfile(path):
+            continue
+        relative = os.path.relpath(path, ROOT)
+        text = _read_text(path)
+        for match in STATE_EXEC_UNIQUE_PATTERN.finditer(text):
+            checked += 1
+            if int(match.group(1)) != executions or int(match.group(2)) != unique:
+                problems.append(
+                    f"{relative} 状态快照数字过期：「{match.group(0)}」"
+                    f"应为 {executions} 次执行 / {unique} 条唯一用例"
+                )
+        for match in STATE_MODULE_PATTERN.finditer(text):
+            checked += 1
+            claimed = [int(group) for group in match.groups()]
+            actual = [per_module.get(module, 0) for module in STATE_MODULES]
+            if claimed != actual:
+                problems.append(
+                    f"{relative} 模块小计过期：「{match.group(0)}」"
+                    f"应为 core {actual[0]}、evaluator {actual[1]}、timebench {actual[2]}、app {actual[3]}"
+                )
+        for match in STATE_CI_PATTERN.finditer(text):
+            checked += 1
+            if int(match.group(1)) != ci_count:
+                problems.append(
+                    f"{relative} CI 引用数过期：「{match.group(0)}」应为 {ci_count} 处"
+                )
+    return checked
 
 
 def doc_files():
@@ -233,7 +290,7 @@ def main():
     except (AttributeError, ValueError):
         pass
 
-    executions, unique = collect_test_stats()
+    executions, unique, per_module = collect_test_stats()
     if executions == 0:
         print("未找到测试结果 XML，请先运行 ./gradlew test")
         return 2
@@ -244,11 +301,12 @@ def main():
     dataset_count = check_dataset_claims(problems)
     ci_count = check_ci_references(problems)
     link_count = check_relative_links(problems)
+    snapshot_count = check_state_snapshot_numbers(executions, unique, per_module, ci_count, problems)
 
     print(f"当前测试结果：{executions} 次执行 / {unique} 条唯一用例")
     print(
         f"已校验 {number_count} 处文档数字、{version_count} 处版本声明、{dataset_count} 处数据集条数、"
-        f"{ci_count} 处 CI 文件引用、{link_count} 个相对链接"
+        f"{ci_count} 处 CI 文件引用、{link_count} 个相对链接、{snapshot_count} 处状态快照数字"
     )
     if problems:
         print("发现不一致：")

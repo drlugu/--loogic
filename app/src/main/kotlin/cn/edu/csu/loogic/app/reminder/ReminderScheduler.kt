@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import cn.edu.csu.loogic.app.MainActivity
 import cn.edu.csu.loogic.app.R
 import cn.edu.csu.loogic.core.calendar.CalendarEventSpec
+import cn.edu.csu.loogic.core.calendar.DayWindowMath
 
 /**
  * App 内提醒：不依赖系统日历，承诺确认后即可设置。
@@ -62,6 +63,9 @@ class ReminderScheduler(private val context: Context) {
             putExtra(EXTRA_COMMITMENT_ID, spec.commitmentId)
             putExtra(EXTRA_TITLE, spec.title)
             putExtra(EXTRA_START, spec.startMillis)
+            putExtra(EXTRA_END, spec.endMillis)
+            // 通知里的开始时间要按承诺的解析时区展示（与 App 内一致），不能只依赖设备时区
+            putExtra(EXTRA_TIME_ZONE, spec.timeZone)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -79,6 +83,12 @@ class ReminderScheduler(private val context: Context) {
         const val EXTRA_COMMITMENT_ID = "extra_commitment_id"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_START = "extra_start"
+
+        /** 结束时刻；用于判定「全天」区间并按自然日展示（T-86）。 */
+        const val EXTRA_END = "extra_end"
+
+        /** 解析时区（IANA）；通知展示开始时间时使用，与 App 内卡片保持一致。 */
+        const val EXTRA_TIME_ZONE = "extra_time_zone"
 
         fun ensureChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -103,6 +113,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE)
             ?: context.getString(R.string.reminder_default_title)
         val start = intent.getLongExtra(ReminderScheduler.EXTRA_START, 0L)
+        val end = intent.getLongExtra(ReminderScheduler.EXTRA_END, 0L)
+        val zoneId = intent.getStringExtra(ReminderScheduler.EXTRA_TIME_ZONE)
 
         ReminderScheduler.ensureChannel(context)
 
@@ -122,13 +134,14 @@ class ReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val text = if (start > 0L) {
-            context.getString(
-                R.string.reminder_start_time,
-                android.text.format.DateFormat.format("MM-dd HH:mm", start),
+        val text = when {
+            start <= 0L -> context.getString(R.string.reminder_open_detail)
+            // 自然日区间（全天/日期型）显示「全天：MM-dd」，不显示 00:00 的伪时刻（T-86）
+            end > start && DayWindowMath.isAllDay(start, end, zoneId ?: "") -> context.getString(
+                R.string.reminder_all_day,
+                formatDate(zoneId, start),
             )
-        } else {
-            context.getString(R.string.reminder_open_detail)
+            else -> context.getString(R.string.reminder_start_time, formatStart(zoneId, start))
         }
 
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
@@ -143,4 +156,31 @@ class ReminderReceiver : BroadcastReceiver() {
             NotificationManagerCompat.from(context).notify(commitmentId.hashCode() and 0x7FFF, notification)
         }
     }
+
+    /**
+     * 按承诺的解析时区展示通知里的开始时间（与 App 内卡片同一时区）。
+     *
+     * 此前用 `DateFormat.format` 走设备时区：采集页覆盖解析时区后，通知里的时间与 App 内不一致（T-85）。
+     * 时区缺失/非法时回退设备时区，保证通知仍能正常展示。
+     */
+    private fun formatStart(zoneId: String?, startMillis: Long): String {
+        val zone = zoneOrSystem(zoneId)
+        return java.time.LocalDateTime.ofInstant(
+            java.time.Instant.ofEpochMilli(startMillis),
+            zone,
+        ).format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+    }
+
+    /** 全天区间只显示日期（MM-dd）。 */
+    private fun formatDate(zoneId: String?, startMillis: Long): String {
+        val zone = zoneOrSystem(zoneId)
+        return java.time.LocalDateTime.ofInstant(
+            java.time.Instant.ofEpochMilli(startMillis),
+            zone,
+        ).format(java.time.format.DateTimeFormatter.ofPattern("MM-dd"))
+    }
+
+    private fun zoneOrSystem(zoneId: String?): java.time.ZoneId =
+        zoneId?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() }
+            ?: java.time.ZoneId.systemDefault()
 }

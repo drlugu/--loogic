@@ -91,13 +91,9 @@ class CalendarEventAdapter(
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(spec: CalendarEventSpec, onDelete: (CalendarEventSpec) -> Unit) {
-            val zone = java.time.ZoneId.of(spec.timeZone)
             binding.textTitle.text = spec.title
-            binding.textRange.text = binding.root.context.getString(
-                R.string.calendar_event_range,
-                TimeFormatter.format(spec.startMillis, zone),
-                TimeFormatter.format(spec.endMillis, zone),
-            )
+            // 全天/多天区间显示「MM-dd 全天」而不是 00:00—00:00（T-86）
+            binding.textRange.text = TimeFormatter.describeCalendarEvent(binding.root.context, spec)
             binding.textZone.text = spec.timeZone
             binding.buttonDeleteEvent.setOnClickListener { onDelete(spec) }
         }

@@ -31,10 +31,22 @@ class AppPreferences(context: Context) {
         prefs.edit { putBoolean(KEY_HIDE_MESSAGE_TEXT, hide) }
     }
 
+    /**
+     * 是否已经向系统申请过通知权限（Android 13+）。
+     *
+     * 用来区分"首次启动"和"之前已经问过"：前者直接请求，后者若系统不再弹框就引导去设置（T-92）。
+     */
+    fun notificationPermissionRequested(): Boolean = prefs.getBoolean(KEY_NOTIFICATION_REQUESTED, false)
+
+    fun markNotificationPermissionRequested() {
+        prefs.edit { putBoolean(KEY_NOTIFICATION_REQUESTED, true) }
+    }
+
     private companion object {
         const val KEY_USER_ZONE = "user_time_zone"
         const val KEY_REMINDER_MINUTES = "reminder_minutes"
         const val KEY_HIDE_MESSAGE_TEXT = "hide_message_text"
+        const val KEY_NOTIFICATION_REQUESTED = "notification_permission_requested"
         const val DEFAULT_REMINDER_MINUTES = 10
     }
 }

@@ -60,4 +60,17 @@ class AppPreferencesTest {
         preferences.setHideMessageText(false)
         assertFalse(preferences.hideMessageText())
     }
+
+    @Test
+    fun `通知权限请求标记默认关闭且可持久记录`() {
+        assertFalse(preferences.notificationPermissionRequested())
+
+        preferences.markNotificationPermissionRequested()
+
+        assertTrue(preferences.notificationPermissionRequested())
+        assertTrue(
+            "新实例应读到同一标记（持久化）",
+            AppPreferences(RuntimeEnvironment.getApplication()).notificationPermissionRequested(),
+        )
+    }
 }

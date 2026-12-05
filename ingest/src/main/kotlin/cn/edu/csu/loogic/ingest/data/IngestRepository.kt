@@ -115,15 +115,25 @@ class IngestRepository(
         }
     }
 
-    /** 清空全部原文。 */
-    fun clearAll() {
+    /**
+     * 清空全部原文。
+     *
+     * [onComplete] 在清空任务**真正结束**后回调（成功 true / 失败 false，回调发生在采集执行线程，
+     * 界面需自行切回主线程）。此前清空是"投递即返回"，界面会在数据库还没清完时就提示「已清空」，
+     * 失败时还会先显示成功提示（T-89）。
+     */
+    fun clearAll(onComplete: ((Boolean) -> Unit)? = null) {
         executor.execute {
+            var success = true
             try {
                 store.clear()
                 rejectCounts.clear()
-                publish(clock(), null)
+                publish(clock(), null, resetLastEvent = true)
             } catch (throwable: Throwable) {
+                success = false
                 publishError(throwable)
+            } finally {
+                onComplete?.invoke(success)
             }
         }
     }
@@ -169,7 +179,7 @@ class IngestRepository(
         lastPurgeAtMillis = nowMillis
     }
 
-    private fun publish(nowMillis: Long, last: IngestResult?) {
+    private fun publish(nowMillis: Long, last: IngestResult?, resetLastEvent: Boolean = false) {
         val recent = store.recent(RECENT_LIMIT)
         // 「今天」必须按注入的时钟推导（而不是再读一次系统时间），
         // 否则测试注入 clock 后 todayCount 会按真实日期统计、与状态其它字段不一致。
@@ -180,13 +190,21 @@ class IngestRepository(
             .toInstant()
             .toEpochMilli()
 
+        // 「最近事件」只表示"最近一条成功入库消息的时间"：普通刷新/丢弃不应把它改成当前时间，
+        // 否则自检报告会把"刚点过刷新"误报成"刚收到消息"（T-90）。
+        val lastEventAtMillis = when {
+            resetLastEvent -> null
+            last?.accepted?.isNotEmpty() == true -> nowMillis
+            else -> _state.value.lastEventAtMillis
+        }
+
         _state.value = IngestState(
             recent = recent,
             todayCount = store.countSince(startOfDay),
             totalCount = store.countSince(0L),
             rejectCounts = rejectCounts.mapValues { it.value.get() },
             channelCounts = recent.groupingBy { it.channel }.eachCount(),
-            lastEventAtMillis = nowMillis,
+            lastEventAtMillis = lastEventAtMillis,
             lastRejection = last?.rejections?.lastOrNull(),
             lastError = null,
         )

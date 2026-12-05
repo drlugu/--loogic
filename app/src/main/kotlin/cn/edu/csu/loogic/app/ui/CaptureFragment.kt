@@ -356,8 +356,17 @@ class CaptureFragment : Fragment() {
             .setTitle(R.string.dialog_clear_title)
             .setMessage(R.string.dialog_clear_message)
             .setPositiveButton(R.string.dialog_clear_confirm) { _, _ ->
-                container.repository.clearAll()
-                showMessage(getString(R.string.toast_cleared))
+                // 清空是异步任务：等真正完成再提示，失败时不能先显示「已清空」（T-89）
+                val hostView = view
+                container.repository.clearAll { success ->
+                    hostView?.post {
+                        if (isAdded) {
+                            showMessage(
+                                getString(if (success) R.string.toast_cleared else R.string.toast_clear_failed),
+                            )
+                        }
+                    }
+                }
             }
             .setNegativeButton(R.string.dialog_cancel, null)
             .show()

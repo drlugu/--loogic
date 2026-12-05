@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import cn.edu.csu.loogic.app.R
 import cn.edu.csu.loogic.app.calendar.CalendarPermissions
 import cn.edu.csu.loogic.app.data.CommitmentRepository
+import cn.edu.csu.loogic.app.data.DeleteOutcome
 import cn.edu.csu.loogic.app.databinding.FragmentCalendarBinding
 import cn.edu.csu.loogic.core.calendar.CalendarEventSpec
 import kotlinx.coroutines.Dispatchers
@@ -29,8 +30,8 @@ class CalendarFragment : Fragment() {
     private val repository by lazy { CommitmentRepository.get(requireContext().applicationContext) }
     private val adapter = CalendarEventAdapter(onDelete = { spec -> confirmDelete(spec) })
 
-    /** 从提醒通知进入时要滚动到的承诺 ID；null 表示普通进入。 */
-    private var targetCommitmentId: String? = null
+    /** 从提醒通知进入时的一次性滚动目标；定位成功后清空，避免后续刷新把用户拉回目标条目（T-83）。 */
+    private var pendingScrollTarget: String? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -43,7 +44,7 @@ class CalendarFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        targetCommitmentId = arguments?.getString(ARG_TARGET_COMMITMENT_ID)
+        pendingScrollTarget = arguments?.getString(ARG_TARGET_COMMITMENT_ID)
         binding.listEvents.layoutManager = LinearLayoutManager(requireContext())
         binding.listEvents.adapter = adapter
 
@@ -66,14 +67,23 @@ class CalendarFragment : Fragment() {
 
     /** App 已在前台时从提醒通知进来：记录目标并立即尝试定位。 */
     fun locateCommitment(commitmentId: String) {
-        targetCommitmentId = commitmentId
+        pendingScrollTarget = commitmentId
         scrollToTarget(adapter.currentList)
     }
 
+    /**
+     * 定位到提醒对应的条目：只滚一次。
+     *
+     * 此前每次 `calendarEvents` 刷新都会重新滚动目标条目——用户看完提醒后自己滑走，
+     * 只要后台状态刷新（如清理/重排）就会把列表拽回目标位置，很打断浏览。
+     * 现在定位成功即清空目标；尚未加载到数据时保留目标，等下一次列表到达再定位。
+     */
     private fun scrollToTarget(events: List<CalendarEventSpec>) {
-        val index = CalendarLocator.indexOf(events, targetCommitmentId)
+        val target = pendingScrollTarget ?: return
+        val index = CalendarLocator.indexOf(events, target)
         if (index < 0) return
         binding.listEvents.scrollToPosition(index)
+        pendingScrollTarget = null
     }
 
     private fun confirmDelete(spec: CalendarEventSpec) {
@@ -87,13 +97,16 @@ class CalendarFragment : Fragment() {
 
     private fun deleteEvent(spec: CalendarEventSpec) {
         lifecycleScope.launch {
-            val removed = withContext(Dispatchers.IO) { repository.delete(spec.commitmentId) }
+            val outcome = withContext(Dispatchers.IO) { repository.delete(spec.commitmentId) }
             if (view == null || !isAdded) return@launch
-            Toast.makeText(
-                requireContext(),
-                getString(if (removed) R.string.toast_event_deleted else R.string.toast_event_delete_missing),
-                Toast.LENGTH_SHORT,
-            ).show()
+            // 权限被撤销时系统日历事件删不掉：本地记录仍删除，但必须如实告知用户去手动清理，
+            // 不能统一提示「已删除」造成系统日历里残留孤儿事件（T-81）。
+            val textRes = when (outcome) {
+                DeleteOutcome.Deleted -> R.string.toast_event_deleted
+                DeleteOutcome.NotFound -> R.string.toast_event_delete_missing
+                DeleteOutcome.CalendarEventNotRemoved -> R.string.toast_event_deleted_with_orphan
+            }
+            Toast.makeText(requireContext(), getString(textRes), Toast.LENGTH_SHORT).show()
         }
     }
 
